@@ -1,0 +1,1872 @@
+/* ==========================================================================
+   Servidor local — Área do Investidor B3
+   --------------------------------------------------------------------------
+   Serve os arquivos estáticos, as rotas limpas e faz a ponte com a API real
+   da B3:
+
+     POST /api/login    recebe { cpf, senha }, completa o fluxo Azure AD B2C
+                        da B3 e guarda o access_token SOMENTE em memória.
+     POST /api/logout   encerra a sessão local.
+     GET  /api/sessao   informa se há sessão ativa (sem expor o token).
+     GET  /api/carteira resumo/gráficos reais da carteira.
+     GET  /api/ativos   posições reais da carteira.
+
+   O token nunca é enviado ao navegador: o browser recebe apenas um cookie
+   de sessão HttpOnly. A senha é usada uma única vez, em memória, e nunca é
+   gravada em disco ou em log.
+
+   Modo de testes de layout (desligado por padrão):
+     B3_FIXTURES=1 node server.js
+   Nesse modo as rotas /api/* devolvem fixtures de testes/fixtures para que
+   os testes automatizados de interface rodem sem credenciais. O fluxo
+   normal (sem a variável) usa exclusivamente a API real da B3.
+   ========================================================================== */
+
+'use strict';
+
+var http = require('http');
+var fs = require('fs');
+var path = require('path');
+var crypto = require('crypto');
+var os = require('os');
+var spawn = require('child_process').spawn;
+
+var RAIZ = __dirname;
+var PORTA = Number(process.env.PORT) || 3000;
+var MODO_FIXTURE = process.env.B3_FIXTURES === '1';
+
+/* ------------------------------------------------------- Azure AD B2C (B3) */
+
+var B2C = {
+  host: 'https://b3investidor.b2clogin.com',
+  tenant: 'https://b3investidor.b2clogin.com/b3Investidor.onmicrosoft.com',
+  authorize: 'https://b3investidor.b2clogin.com/b3Investidor.onmicrosoft.com/oauth2/v2.0/authorize',
+  token: 'https://b3investidor.b2clogin.com/b3Investidor.onmicrosoft.com/oauth2/v2.0/token',
+  policy: 'B2C_1A_SIGN_IN',
+  clientId: '711b0677-3672-4464-b183-76734fb21907',
+  redirectUri: 'https://www.investidor.b3.com.br',
+  scope: 'openid https://b3Investidor.onmicrosoft.com/802348e6-6f23-4d99-9445-45836861cdf4/Read.All',
+  apiGateway: 'https://investidor.b3.com.br/'
+};
+
+var UA_CHROME =
+  'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 ' +
+  '(KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
+
+var COOKIE_SESSAO = 'b3i_sessao';
+var TTL_SESSAO_MS = 8 * 60 * 60 * 1000;
+var TTL_CACHE_MS = 30 * 1000;
+
+/* ------------------------------------------------------- tipos de arquivo */
+
+var TIPOS = {
+  '.html': 'text/html; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.js': 'text/javascript; charset=utf-8',
+  '.json': 'application/json; charset=utf-8',
+  '.svg': 'image/svg+xml',
+  '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.ico': 'image/x-icon',
+  '.woff': 'font/woff',
+  '.woff2': 'font/woff2',
+  '.map': 'application/json; charset=utf-8'
+};
+
+var ROTAS = {
+  '/login': 'login/index.html',
+  '/login/': 'login/index.html',
+  '/login2': 'login2/index.html',
+  '/login2/': 'login2/index.html',
+  '/minha-carteira/visao-geral/produto': 'minha-carteira/visao-geral/produto/index.html',
+  '/minha-carteira/visao-geral/produto/': 'minha-carteira/visao-geral/produto/index.html'
+};
+
+var REDIRECIONAMENTOS = {
+  '/': '/login',
+  '/login2/index.html': '/login2',
+  '/login/index.html': '/login',
+  '/minha-carteira': '/minha-carteira/visao-geral/produto',
+  '/minha-carteira/': '/minha-carteira/visao-geral/produto',
+  '/minha-carteira/visao-geral': '/minha-carteira/visao-geral/produto'
+};
+
+/* ------------------------------------------------------------ erros típicos */
+
+function ErroLogin(tipo, mensagem, extra) {
+  this.name = 'ErroLogin';
+  this.tipo = tipo;
+  this.message = mensagem;
+  this.extra = extra || null;
+}
+ErroLogin.prototype = Object.create(Error.prototype);
+
+function ErroApi(tipo, mensagem) {
+  this.name = 'ErroApi';
+  this.tipo = tipo;
+  this.message = mensagem;
+  this.status = 0;
+}
+ErroApi.prototype = Object.create(Error.prototype);
+
+/* --------------------------------------------------------------- utilidades */
+
+function enviarJson(resposta, status, dados, cabecalhosExtras) {
+  var corpo = JSON.stringify(dados);
+  var cabecalhos = {
+    'Content-Type': 'application/json; charset=utf-8',
+    'Content-Length': Buffer.byteLength(corpo),
+    'Cache-Control': 'no-store',
+    'X-Content-Type-Options': 'nosniff'
+  };
+  if (cabecalhosExtras) {
+    Object.keys(cabecalhosExtras).forEach(function (chave) {
+      cabecalhos[chave] = cabecalhosExtras[chave];
+    });
+  }
+  resposta.writeHead(status, cabecalhos);
+  resposta.end(corpo);
+}
+
+function enviarTexto(resposta, status, corpo, tipo) {
+  resposta.writeHead(status, {
+    'Content-Type': tipo || 'text/plain; charset=utf-8',
+    'Cache-Control': 'no-store',
+    'X-Content-Type-Options': 'nosniff'
+  });
+  resposta.end(corpo);
+}
+
+function soDigitos(valor) {
+  return String(valor == null ? '' : valor).replace(/\D+/g, '');
+}
+
+function formatarCPF(valor) {
+  var d = soDigitos(valor).slice(0, 11);
+  if (d.length !== 11) return d;
+  return d.slice(0, 3) + '.' + d.slice(3, 6) + '.' + d.slice(6, 9) + '-' + d.slice(9);
+}
+
+function base64url(buffer) {
+  return Buffer.from(buffer)
+    .toString('base64')
+    .replace(/\+/g, '-')
+    .replace(/\//g, '_')
+    .replace(/=+$/, '');
+}
+
+/**
+ * Converte números no formato brasileiro ("R$ 1.234,56", "47,68%", "-3,2")
+ * e também números/strings já normalizados ("1234.56").
+ */
+function numeroBR(valor) {
+  if (typeof valor === 'number') return isFinite(valor) ? valor : 0;
+  if (valor == null) return 0;
+
+  var limpo = String(valor).replace(/[^\d,.-]/g, '');
+  if (!limpo) return 0;
+
+  var negativo = limpo.indexOf('-') !== -1;
+  limpo = limpo.replace(/-/g, '');
+
+  if (limpo.indexOf(',') !== -1) {
+    limpo = limpo.replace(/\./g, '').replace(',', '.');
+  }
+
+  var numero = Number(limpo);
+  if (!isFinite(numero)) return 0;
+  return negativo ? -numero : numero;
+}
+
+function lerCookies(requisicao) {
+  var bruto = requisicao.headers.cookie || '';
+  var cookies = {};
+  bruto.split(';').forEach(function (parte) {
+    var indice = parte.indexOf('=');
+    if (indice < 0) return;
+    var chave = parte.slice(0, indice).trim();
+    var valor = parte.slice(indice + 1).trim();
+    if (!chave) return;
+    try {
+      cookies[chave] = decodeURIComponent(valor);
+    } catch (erro) {
+      cookies[chave] = valor;
+    }
+  });
+  return cookies;
+}
+
+function lerCorpoJson(requisicao) {
+  return new Promise(function (resolver, rejeitar) {
+    var partes = [];
+    var total = 0;
+
+    requisicao.on('data', function (pedaco) {
+      total += pedaco.length;
+      if (total > 16 * 1024) {
+        rejeitar(new Error('Corpo da requisição muito grande.'));
+        requisicao.destroy();
+        return;
+      }
+      partes.push(pedaco);
+    });
+
+    requisicao.on('end', function () {
+      if (!partes.length) {
+        resolver({});
+        return;
+      }
+      try {
+        resolver(JSON.parse(Buffer.concat(partes).toString('utf8')));
+      } catch (erro) {
+        rejeitar(new Error('JSON inválido.'));
+      }
+    });
+
+    requisicao.on('error', rejeitar);
+  });
+}
+
+/**
+ * Extrai um objeto JSON de um HTML a partir de um marcador, equilibrando
+ * chaves e respeitando strings (o HTML do B2C é grande e cheio de `};`).
+ */
+function extrairObjeto(html, marcador) {
+  var inicio = html.indexOf(marcador);
+  if (inicio < 0) return null;
+
+  var abre = html.indexOf('{', inicio + marcador.length);
+  if (abre < 0) return null;
+
+  var profundidade = 0;
+  var dentroDeString = false;
+  var escapado = false;
+
+  for (var i = abre; i < html.length; i++) {
+    var caractere = html[i];
+
+    if (dentroDeString) {
+      if (escapado) escapado = false;
+      else if (caractere === '\\') escapado = true;
+      else if (caractere === '"') dentroDeString = false;
+      continue;
+    }
+
+    if (caractere === '"') {
+      dentroDeString = true;
+    } else if (caractere === '{') {
+      profundidade++;
+    } else if (caractere === '}') {
+      profundidade--;
+      if (profundidade === 0) {
+        try {
+          return JSON.parse(html.slice(abre, i + 1));
+        } catch (erro) {
+          return null;
+        }
+      }
+    }
+  }
+
+  return null;
+}
+
+function dadosDoIdToken(idToken) {
+  try {
+    var parte = String(idToken).split('.')[1];
+    if (!parte) return {};
+    var json = Buffer.from(
+      parte.replace(/-/g, '+').replace(/_/g, '/'),
+      'base64'
+    ).toString('utf8');
+    return JSON.parse(json);
+  } catch (erro) {
+    return {};
+  }
+}
+
+function nomeDoInvestidor(claims) {
+  if (!claims) return 'Investidor';
+  if (claims.name) return String(claims.name);
+  var partes = [claims.given_name, claims.family_name].filter(Boolean);
+  if (partes.length) return partes.join(' ');
+  return 'Investidor';
+}
+
+/* ------------------------------------------------------- cliente HTTP + jar */
+
+function criarJar() {
+  var cookies = new Map();
+  return {
+    guardar: function (resposta) {
+      var lista =
+        typeof resposta.headers.getSetCookie === 'function'
+          ? resposta.headers.getSetCookie()
+          : [];
+      if (!lista || !lista.length) {
+        var simples = resposta.headers.get('set-cookie');
+        if (simples) lista = [simples];
+      }
+      lista.forEach(function (bruto) {
+        var par = String(bruto).split(';')[0];
+        var indice = par.indexOf('=');
+        if (indice > 0) {
+          cookies.set(par.slice(0, indice).trim(), par.slice(indice + 1).trim());
+        }
+      });
+    },
+    cabecalho: function () {
+      return Array.from(cookies.entries())
+        .map(function (par) {
+          return par[0] + '=' + par[1];
+        })
+        .join('; ');
+    },
+    vazio: function () {
+      return cookies.size === 0;
+    }
+  };
+}
+
+async function requisitar(url, opcoes, jar) {
+  var cabecalhos = Object.assign(
+    {
+      'User-Agent': UA_CHROME,
+      'Accept-Language': 'pt-BR,pt;q=0.9,en;q=0.8'
+    },
+    opcoes.headers || {}
+  );
+
+  if (jar && !jar.vazio() && !cabecalhos.Cookie) {
+    cabecalhos.Cookie = jar.cabecalho();
+  }
+
+  var resposta = await fetch(
+    url,
+    Object.assign({}, opcoes, { headers: cabecalhos, redirect: 'manual' })
+  );
+
+  if (jar) jar.guardar(resposta);
+  return resposta;
+}
+
+/* ==========================================================================
+   Login real da B3 (Azure AD B2C + Transmit Security)
+   --------------------------------------------------------------------------
+   O B2C da B3 protege o login com um passo antifraude (Transmit Security).
+   Esse passo exige um `session_token` gerado pelo SDK JavaScript DENTRO da
+   página de login. Sem ele o B2C responde AADB2C90075 no passo
+   REST-ClientTriggerAction, mesmo com a senha correta.
+
+   Por isso o CPF/senha são preenchidos e o SelfAsserted é enviado dentro de
+   um Chrome headless (o mesmo navegador que gerou o session_token). O `code`
+   devolvido pela B3 é capturado antes do redirecionamento ao site oficial e
+   trocado pelo token no servidor. A senha só existe em memória, nunca em
+   disco ou em log.
+   ========================================================================== */
+
+var CAMINHOS_CHROME = [
+  process.env.CHROME_PATH,
+  process.env.CHROME_BIN,
+  '/usr/bin/google-chrome-stable',
+  '/usr/bin/google-chrome',
+  '/usr/bin/chromium',
+  '/usr/bin/chromium-browser',
+  '/snap/bin/chromium',
+  '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
+  '/Applications/Chromium.app/Contents/MacOS/Chromium',
+  'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe',
+  'C:\\Program Files (x86)\\Google\\Chrome\\Application\\chrome.exe'
+];
+
+function localizarChrome() {
+  for (var i = 0; i < CAMINHOS_CHROME.length; i++) {
+    var caminho = CAMINHOS_CHROME[i];
+    if (caminho && fs.existsSync(caminho)) return caminho;
+  }
+  return null;
+}
+
+function atraso(ms) {
+  return new Promise(function (resolver) {
+    setTimeout(resolver, ms);
+  });
+}
+
+async function esperarArquivo(caminho, limiteMs) {
+  var inicio = Date.now();
+  while (Date.now() - inicio < limiteMs) {
+    try {
+      var conteudo = fs.readFileSync(caminho, 'utf8');
+      if (conteudo) return conteudo;
+    } catch (erro) {
+      /* o arquivo ainda não foi criado */
+    }
+    await atraso(100);
+  }
+  return null;
+}
+
+/* Cliente mínimo do Chrome DevTools Protocol (CDP) via WebSocket. */
+function conectarCdp(url) {
+  return new Promise(function (resolver, rejeitar) {
+    var ws;
+    try {
+      ws = new WebSocket(url);
+    } catch (erro) {
+      rejeitar(new Error('Não foi possível abrir o canal com o Chrome.'));
+      return;
+    }
+
+    var sequencia = 0;
+    var pendentes = new Map();
+    var ouvintes = [];
+    var aberto = false;
+
+    var api = {
+      enviar: function (metodo, parametros) {
+        return new Promise(function (res, rej) {
+          if (!aberto) {
+            rej(new Error('O canal com o Chrome não está aberto.'));
+            return;
+          }
+          var id = ++sequencia;
+          pendentes.set(id, { resolver: res, rejeitar: rej });
+          ws.send(JSON.stringify({ id: id, method: metodo, params: parametros || {} }));
+        });
+      },
+      aoReceber: function (funcao) {
+        ouvintes.push(funcao);
+      },
+      fechar: function () {
+        aberto = false;
+        try {
+          ws.close();
+        } catch (erro) {
+          /* ignora */
+        }
+      }
+    };
+
+    ws.addEventListener('open', function () {
+      aberto = true;
+      resolver(api);
+    });
+
+    ws.addEventListener('error', function () {
+      if (!aberto) rejeitar(new Error('Falha na conexão com o Chrome.'));
+    });
+
+    ws.addEventListener('close', function () {
+      aberto = false;
+      pendentes.forEach(function (pendente) {
+        pendente.rejeitar(new Error('O Chrome encerrou a conexão.'));
+      });
+      pendentes.clear();
+    });
+
+    ws.addEventListener('message', function (evento) {
+      var mensagem;
+      try {
+        mensagem = JSON.parse(evento.data);
+      } catch (erro) {
+        return;
+      }
+
+      if (mensagem.id && pendentes.has(mensagem.id)) {
+        var pendente = pendentes.get(mensagem.id);
+        pendentes.delete(mensagem.id);
+        if (mensagem.error) pendente.rejeitar(new Error(JSON.stringify(mensagem.error)));
+        else pendente.resolver(mensagem.result);
+        return;
+      }
+
+      if (mensagem.method) {
+        ouvintes.forEach(function (funcao) {
+          try {
+            funcao(mensagem);
+          } catch (erro) {
+            /* um ouvinte com problema não derruba o login */
+          }
+        });
+      }
+    });
+  });
+}
+
+async function avaliarNoChrome(cdp, expressao, aguardarPromessa) {
+  var resultado = await cdp.enviar('Runtime.evaluate', {
+    expression: expressao,
+    returnByValue: true,
+    awaitPromise: !!aguardarPromessa,
+    userGesture: true
+  });
+
+  if (resultado && resultado.exceptionDetails) {
+    var detalhe = resultado.exceptionDetails;
+    var descricao =
+      (detalhe.exception && (detalhe.exception.description || detalhe.exception.value)) ||
+      detalhe.text ||
+      'erro na página de login';
+    var erro = new Error(String(descricao));
+    erro.daPagina = true;
+    throw erro;
+  }
+
+  return resultado && resultado.result ? resultado.result.value : undefined;
+}
+
+function mensagemMfa() {
+  return (
+    'Sua conta exige uma verificação adicional (MFA/código). ' +
+    'Conclua essa etapa no site oficial da B3 e tente novamente.'
+  );
+}
+
+/* Executa o login no Chrome e devolve o `code` emitido pelo B2C. */
+async function autenticarNoChrome(cpf, senha, verifier) {
+  var navegador = localizarChrome();
+  if (!navegador) {
+    throw new ErroLogin(
+      'ambiente',
+      'O login da B3 exige o Google Chrome (ou Chromium) instalado nesta máquina. ' +
+        'Instale o Chrome ou defina a variável CHROME_PATH.'
+    );
+  }
+
+  if (typeof WebSocket !== 'function') {
+    throw new ErroLogin(
+      'ambiente',
+      'Esta versão do Node.js não tem WebSocket nativo. Use Node.js 22 ou superior.'
+    );
+  }
+
+  var challenge = base64url(crypto.createHash('sha256').update(verifier).digest());
+  var state = base64url(crypto.randomBytes(24));
+  var nonce = base64url(crypto.randomBytes(24));
+
+  var parametros = new URLSearchParams({
+    p: B2C.policy,
+    client_id: B2C.clientId,
+    response_type: 'code id_token',
+    redirect_uri: B2C.redirectUri,
+    response_mode: 'query',
+    scope: B2C.scope,
+    prompt: 'login',
+    state: state,
+    nonce: nonce,
+    code_challenge: challenge,
+    code_challenge_method: 'S256',
+    generationTime: new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-'),
+    doc_hint: cpf
+  });
+
+  var urlAutorizacao = B2C.authorize + '?' + parametros.toString();
+
+  var perfil = fs.mkdtempSync(path.join(os.tmpdir(), 'b3-login-'));
+  var processo = spawn(
+    navegador,
+    [
+      '--headless=new',
+      '--no-sandbox',
+      '--disable-gpu',
+      '--no-first-run',
+      '--no-default-browser-check',
+      '--disable-extensions',
+      '--disable-background-networking',
+      '--disable-blink-features=AutomationControlled',
+      '--remote-debugging-port=0',
+      '--remote-allow-origins=*',
+      '--user-data-dir=' + perfil,
+      '--window-size=1360,1000',
+      'about:blank'
+    ],
+    { stdio: 'ignore' }
+  );
+
+  processo.on('error', function () {
+    /* o timeout de DevToolsActivePort trata a falha de inicialização */
+  });
+
+  var cdp = null;
+  var destinoFinal = null;
+
+  try {
+    var conteudoPorta = await esperarArquivo(path.join(perfil, 'DevToolsActivePort'), 25000);
+    if (!conteudoPorta) {
+      throw new ErroLogin('ambiente', 'O Chrome não iniciou a tempo para o login da B3.');
+    }
+
+    var porta = Number(String(conteudoPorta).split('\n')[0]);
+    if (!porta) {
+      throw new ErroLogin('ambiente', 'O Chrome não informou a porta de depuração.');
+    }
+
+    var alvos = await (
+      await fetch('http://127.0.0.1:' + porta + '/json/list')
+    ).json();
+    var pagina =
+      (alvos || []).filter(function (alvo) {
+        return alvo.type === 'page';
+      })[0] || (alvos || [])[0];
+
+    if (!pagina || !pagina.webSocketDebuggerUrl) {
+      throw new ErroLogin('ambiente', 'O Chrome não abriu a página de login.');
+    }
+
+    cdp = await conectarCdp(pagina.webSocketDebuggerUrl);
+
+    /* Intercepta o redirecionamento final para o site oficial e guarda o code
+       na URL, sem deixar a navegação carregar o site (Cloudflare etc.). */
+    cdp.aoReceber(function (mensagem) {
+      if (mensagem.method !== 'Fetch.requestPaused') return;
+
+      var pedido = mensagem.params || {};
+      var url = (pedido.request && pedido.request.url) || '';
+      var idPedido = pedido.requestId;
+      var destino =
+        pedido.resourceType === 'Document' &&
+        /^https:\/\/www\.investidor\.b3\.com\.br(?:\/|$|\?)/i.test(url);
+
+      if (destino) {
+        if (!destinoFinal) destinoFinal = url;
+        cdp
+          .enviar('Fetch.failRequest', { requestId: idPedido, errorReason: 'Aborted' })
+          .catch(function () {});
+      } else {
+        cdp.enviar('Fetch.continueRequest', { requestId: idPedido }).catch(function () {});
+      }
+    });
+
+    await cdp.enviar('Page.enable');
+    await cdp.enviar('Runtime.enable');
+    await cdp.enviar('Network.enable');
+    await cdp.enviar('Fetch.enable', {
+      patterns: [
+        { urlPattern: 'https://www.investidor.b3.com.br*', requestStage: 'Request' }
+      ]
+    });
+    await cdp.enviar('Network.setUserAgentOverride', {
+      userAgent: UA_CHROME,
+      acceptLanguage: 'pt-BR,pt;q=0.9,en;q=0.8',
+      platform: 'Win32'
+    });
+
+    await cdp.enviar('Page.navigate', { url: urlAutorizacao });
+
+    /* Espera a tela de login e o SDK antifraude ficarem prontos. */
+    var limiteTela = Date.now() + 45000;
+    var telaPronta = false;
+
+    while (Date.now() < limiteTela) {
+      try {
+        telaPronta =
+          (await avaliarNoChrome(
+            cdp,
+            "typeof window.SETTINGS === 'object' && !!window.SETTINGS && " +
+              "!!window.SETTINGS.transId && " +
+              "typeof window.obterSessionTokenDrs === 'function'"
+          )) === true;
+      } catch (erro) {
+        telaPronta = false;
+      }
+      if (telaPronta) break;
+      await atraso(250);
+    }
+
+    if (!telaPronta) {
+      throw new ErroLogin(
+        'b2c',
+        'A tela de login da B3 não carregou completamente. Tente novamente em instantes.'
+      );
+    }
+
+    /* O session_token e o SelfAsserted precisam sair do MESMO navegador. */
+    var script =
+      '(async function () {' +
+      '  var s = window.SETTINGS;' +
+      '  var token = "";' +
+      '  for (var i = 0; i < 3; i++) {' +
+      '    try { token = (await window.obterSessionTokenDrs()) || ""; } catch (e) { token = ""; }' +
+      '    if (token && token.indexOf("disabled_sdk_") !== 0) break;' +
+      '    await new Promise(function (r) { setTimeout(r, 800); });' +
+      '  }' +
+      '  if (!token || token.indexOf("disabled_sdk_") === 0) {' +
+      '    return { etapa: "antifraude" };' +
+      '  }' +
+      '  var base = "' + B2C.host + '" + s.hosts.tenant;' +
+      '  var url = base + "/SelfAsserted?tx=" + encodeURIComponent(s.transId) +' +
+      '    "&p=" + encodeURIComponent(s.hosts.policy);' +
+      '  var corpo = new URLSearchParams();' +
+      '  corpo.set("request_type", "RESPONSE");' +
+      '  corpo.set("signInName", ' + JSON.stringify(cpf) + ');' +
+      '  corpo.set("password", ' + JSON.stringify(senha) + ');' +
+      '  corpo.set("session_token", token);' +
+      '  var resposta = await fetch(url, {' +
+      '    method: "POST",' +
+      '    credentials: "same-origin",' +
+      '    headers: {' +
+      '      "Content-Type": "application/x-www-form-urlencoded; charset=UTF-8",' +
+      '      "X-CSRF-TOKEN": s.csrf,' +
+      '      "X-Requested-With": "XMLHttpRequest",' +
+      '      "Accept": "application/json, text/javascript, */*; q=0.01"' +
+      '    },' +
+      '    body: corpo.toString()' +
+      '  });' +
+      '  var texto = await resposta.text();' +
+      '  var json = null;' +
+      '  try { json = JSON.parse(texto); } catch (e) { json = null; }' +
+      '  return {' +
+      '    etapa: "selfasserted",' +
+      '    http: resposta.status,' +
+      '    csrf: resposta.headers.get("x-csrf-token") || "",' +
+      '    json: json,' +
+      '    texto: texto.slice(0, 1500)' +
+      '  };' +
+      '})()';
+
+    var resultado;
+    try {
+      resultado = await avaliarNoChrome(cdp, script, true);
+    } catch (erro) {
+      throw new ErroLogin(
+        'b2c',
+        'A B3 interrompeu a etapa de autenticação. Tente novamente em instantes.'
+      );
+    }
+
+    if (!resultado || resultado.etapa === 'antifraude') {
+      throw new ErroLogin(
+        'antifraude',
+        'O componente antifraude da B3 não liberou o login. Atualize a página e tente novamente.'
+      );
+    }
+
+    var json = resultado.json;
+    var codigoB2C = (json && json.errorCode) || null;
+    var mensagemB2C = String((json && json.message) || '');
+
+    if (json && json.status != null && Number(json.status) >= 400) {
+      if (
+        codigoB2C === 'AADB2C90054' ||
+        /senha incorret|invalid username or password/i.test(mensagemB2C)
+      ) {
+        throw new ErroLogin('credenciais', 'CPF/CNPJ ou senha incorretos', {
+          codigoB2C: codigoB2C
+        });
+      }
+
+      if (/AADB2C90075|REST-ClientTriggerAction|REST-GetTransmit/i.test(mensagemB2C)) {
+        throw new ErroLogin(
+          'antifraude',
+          'A B3 recusou a verificação antifraude. Atualize a página, aguarde alguns ' +
+            'instantes e tente novamente.',
+          { codigoB2C: codigoB2C }
+        );
+      }
+
+      if (/verifica|c[oó]digo|otp|sms|telefone|mfa/i.test(mensagemB2C)) {
+        throw new ErroLogin('mfa', mensagemMfa());
+      }
+
+      throw new ErroLogin('b2c', mensagemB2C || 'A B3 recusou a autenticação.', {
+        codigoB2C: codigoB2C
+      });
+    }
+
+    if (Number(resultado.http) >= 400) {
+      throw new ErroLogin('b2c', 'A B3 rejeitou a autenticação (HTTP ' + resultado.http + ').');
+    }
+
+    if (json && Number(json.status) === 200 && json.result === 'false') {
+      throw new ErroLogin('credenciais', 'CPF/CNPJ ou senha incorretos.');
+    }
+
+    /* 3) confirma o login; a B3 responde com um redirect contendo o code. */
+    var dadosTela = await avaliarNoChrome(
+      cdp,
+      '({ tx: window.SETTINGS.transId, csrf: window.SETTINGS.csrf, ' +
+        'tenant: window.SETTINGS.hosts.tenant, policy: window.SETTINGS.hosts.policy })'
+    );
+
+    var tenantBase = B2C.host + dadosTela.tenant;
+    var policy = dadosTela.policy || B2C.policy;
+    var csrfConfirmacao = resultado.csrf || dadosTela.csrf;
+
+    var urlConfirmado =
+      tenantBase +
+      '/api/CombinedSigninAndSignup/confirmed?' +
+      new URLSearchParams({
+        rememberMe: 'false',
+        csrf_token: csrfConfirmacao,
+        tx: dadosTela.tx,
+        p: policy
+      }).toString();
+
+    await cdp.enviar('Page.navigate', { url: urlConfirmado });
+
+    var limiteDestino = Date.now() + 45000;
+    while (!destinoFinal && Date.now() < limiteDestino) {
+      await atraso(200);
+    }
+
+    if (!destinoFinal) {
+      var textoPagina = '';
+      try {
+        textoPagina = String(
+          await avaliarNoChrome(
+            cdp,
+            'document.body ? document.body.innerText.slice(0, 2000) : ""'
+          )
+        );
+      } catch (erro) {
+        textoPagina = '';
+      }
+
+      if (/verifica|c[oó]digo|otp|sms|telefone/i.test(textoPagina)) {
+        throw new ErroLogin('mfa', mensagemMfa());
+      }
+
+      throw new ErroLogin('b2c', 'A B3 não concluiu a autenticação (sem redirecionamento).');
+    }
+
+    var destino = new URL(destinoFinal);
+    var code = destino.searchParams.get('code');
+    var erroB2C =
+      destino.searchParams.get('error_description') || destino.searchParams.get('error');
+
+    if (!code) {
+      var mensagemErro = '';
+      if (erroB2C) {
+        try {
+          mensagemErro = decodeURIComponent(erroB2C);
+        } catch (erro) {
+          mensagemErro = erroB2C;
+        }
+      }
+
+      if (/AADB2C90054/i.test(mensagemErro)) {
+        throw new ErroLogin('credenciais', 'CPF/CNPJ ou senha incorretos.');
+      }
+
+      if (/AADB2C90075|REST-ClientTriggerAction/i.test(mensagemErro)) {
+        throw new ErroLogin(
+          'antifraude',
+          'A B3 recusou a verificação antifraude. Atualize a página, aguarde alguns ' +
+            'instantes e tente novamente.',
+          { codigoB2C: 'AADB2C90075' }
+        );
+      }
+
+      if (/verifica|c[oó]digo|otp|mfa|phonefactor/i.test(mensagemErro)) {
+        throw new ErroLogin('mfa', mensagemMfa());
+      }
+
+      throw new ErroLogin(
+        'b2c',
+        mensagemErro || 'A autenticação não retornou o código de acesso.'
+      );
+    }
+
+    return { code: code, policy: policy };
+  } catch (erro) {
+    if (erro instanceof ErroLogin) throw erro;
+    console.error('[login]', erro && erro.message ? erro.message : erro);
+    throw new ErroLogin(
+      'b2c',
+      'Não foi possível concluir o login da B3. Feche outras janelas do Chrome e tente novamente.'
+    );
+  } finally {
+    if (cdp) cdp.fechar();
+    try {
+      processo.kill('SIGKILL');
+    } catch (erro) {
+      /* ignora */
+    }
+    setTimeout(function () {
+      try {
+        fs.rmSync(perfil, { recursive: true, force: true });
+      } catch (erro) {
+        /* o Chrome pode ainda estar liberando os arquivos */
+      }
+    }, 1000).unref();
+  }
+}
+
+async function autenticarB3(cpf, senha) {
+  var verifier = base64url(crypto.randomBytes(96));
+  var login = await autenticarNoChrome(cpf, senha, verifier);
+
+  /* 4) troca o code pelo access_token (o token fica só no servidor) */
+  var resposta;
+  try {
+    resposta = await fetch(B2C.token + '?p=' + encodeURIComponent(login.policy), {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/x-www-form-urlencoded',
+        'User-Agent': UA_CHROME,
+        Accept: 'application/json, text/plain, */*',
+        'Accept-Language': 'pt-BR,pt;q=0.9,en;q=0.8'
+      },
+      body: new URLSearchParams({
+        grant_type: 'authorization_code',
+        client_id: B2C.clientId,
+        scope: B2C.scope,
+        code: login.code,
+        redirect_uri: B2C.redirectUri,
+        code_verifier: verifier
+      }).toString(),
+      signal: AbortSignal.timeout(30000)
+    });
+  } catch (erro) {
+    throw new ErroLogin('rede', 'A conexão foi interrompida ao obter o token da B3.');
+  }
+
+  var token = null;
+  try {
+    token = await resposta.json();
+  } catch (erro) {
+    token = null;
+  }
+
+  if (!resposta.ok || !token || !token.access_token) {
+    var detalhe =
+      (token && (token.error_description || token.error)) || 'HTTP ' + resposta.status;
+    throw new ErroLogin('b2c', 'Não foi possível obter o token de acesso da B3 (' + detalhe + ').');
+  }
+
+  return {
+    accessToken: token.access_token,
+    idToken: token.id_token || '',
+    expiresIn: Number(token.expires_in) || 3600
+  };
+}
+
+/* ==========================================================================
+   Sessões locais (token apenas em memória)
+   ========================================================================== */
+
+var sessoes = new Map();
+
+function criarSessao(accessToken, investidor, expiraEm) {
+  var id = crypto.randomBytes(32).toString('base64url');
+  sessoes.set(id, {
+    id: id,
+    token: accessToken,
+    investidor: investidor,
+    expiraEm: expiraEm,
+    cache: null
+  });
+  return id;
+}
+
+function obterSessao(requisicao) {
+  var cookies = lerCookies(requisicao);
+  var id = cookies[COOKIE_SESSAO];
+  if (!id) return null;
+
+  var sessao = sessoes.get(id);
+  if (!sessao) return null;
+
+  if (Date.now() >= sessao.expiraEm) {
+    sessoes.delete(id);
+    return null;
+  }
+
+  return sessao;
+}
+
+function cookieSessao(id, maxAgeSegundos) {
+  return (
+    COOKIE_SESSAO +
+    '=' +
+    id +
+    '; Path=/; HttpOnly; SameSite=Lax; Max-Age=' +
+    Math.max(0, Math.floor(maxAgeSegundos))
+  );
+}
+
+setInterval(function () {
+  var agora = Date.now();
+  sessoes.forEach(function (sessao, id) {
+    if (agora >= sessao.expiraEm) sessoes.delete(id);
+  });
+}, 10 * 60 * 1000).unref();
+
+/* ------------------------------------------------------- limite de tentativas */
+
+var tentativas = new Map();
+var LIMITE_TENTATIVAS = 8;
+var JANELA_TENTATIVAS_MS = 10 * 60 * 1000;
+
+function ipDaRequisicao(requisicao) {
+  var encaminhado = requisicao.headers['x-forwarded-for'];
+  if (encaminhado) return String(encaminhado).split(',')[0].trim();
+  return requisicao.socket.remoteAddress || 'desconhecido';
+}
+
+function podeTentar(requisicao) {
+  var ip = ipDaRequisicao(requisicao);
+  var agora = Date.now();
+  var registro = tentativas.get(ip);
+
+  if (!registro || agora >= registro.reiniciaEm) {
+    tentativas.set(ip, { contagem: 1, reiniciaEm: agora + JANELA_TENTATIVAS_MS });
+    return true;
+  }
+
+  registro.contagem++;
+  if (registro.contagem > LIMITE_TENTATIVAS) return false;
+  return true;
+}
+
+function limparTentativas(requisicao) {
+  tentativas.delete(ipDaRequisicao(requisicao));
+}
+
+/* ==========================================================================
+   API real da B3
+   ========================================================================== */
+
+async function apiB3(caminho, token) {
+  var url = new URL(caminho, B2C.apiGateway);
+  url.searchParams.set('cache-guid', crypto.randomUUID());
+
+  var resposta;
+  try {
+    resposta = await fetch(url.toString(), {
+      headers: {
+        Authorization: 'Bearer ' + token,
+        Accept: 'application/json, text/plain, */*',
+        'Accept-Language': 'pt-BR,pt;q=0.9,en;q=0.8',
+        'User-Agent': UA_CHROME,
+        Origin: 'https://www.investidor.b3.com.br',
+        Referer: 'https://www.investidor.b3.com.br/'
+      }
+    });
+  } catch (erro) {
+    throw new ErroApi('rede', 'Não foi possível conectar à API da B3.');
+  }
+
+  var texto = await resposta.text();
+
+  if (!resposta.ok) {
+    var falha = new ErroApi(
+      'b3',
+      'A API da B3 respondeu HTTP ' + resposta.status + ' em ' + caminho.split('?')[0] + '.'
+    );
+    falha.status = resposta.status;
+    falha.corpo = texto.slice(0, 400);
+    throw falha;
+  }
+
+  try {
+    return JSON.parse(texto);
+  } catch (erro) {
+    throw new ErroApi('b3', 'A API da B3 devolveu uma resposta inválida.');
+  }
+}
+
+function desembrulhar(resultado) {
+  if (!resultado || resultado.status !== 'fulfilled') return null;
+  var corpo = resultado.value;
+  if (corpo && Object.prototype.hasOwnProperty.call(corpo, 'data')) return corpo.data;
+  return corpo;
+}
+
+function valorDoItem(item) {
+  var candidatos = [
+    item.valorTotal,
+    item.valor,
+    item.valorTotalProduto,
+    item.valorTotalFormatado,
+    item.valorFormatado
+  ];
+
+  var i;
+  for (i = 0; i < candidatos.length; i++) {
+    if (typeof candidatos[i] === 'number' && isFinite(candidatos[i])) return candidatos[i];
+  }
+  for (i = 0; i < candidatos.length; i++) {
+    if (typeof candidatos[i] === 'string' && candidatos[i].trim()) {
+      var numero = numeroBR(candidatos[i]);
+      if (numero) return numero;
+    }
+  }
+  return 0;
+}
+
+function percentualDoItem(item) {
+  var candidatos = [
+    item.porcentagemCarteira,
+    item.porcentagem,
+    item.porcentualProduto,
+    item.porcentagemCarteiraFormatado,
+    item.porcentagemFormatada,
+    item.porcentualProdutoTratado
+  ];
+
+  var i;
+  for (i = 0; i < candidatos.length; i++) {
+    if (typeof candidatos[i] === 'number' && isFinite(candidatos[i])) return candidatos[i];
+  }
+  for (i = 0; i < candidatos.length; i++) {
+    if (typeof candidatos[i] === 'string' && candidatos[i].trim()) {
+      return numeroBR(candidatos[i]);
+    }
+  }
+  return 0;
+}
+
+function normalizarItens(itens) {
+  if (!Array.isArray(itens)) return [];
+
+  return itens
+    .map(function (item) {
+      var id =
+        item.id != null
+          ? item.id
+          : item.codigoProduto != null
+          ? item.codigoProduto
+          : item.codigo != null
+          ? item.codigo
+          : '';
+
+      var valor = valorDoItem(item);
+      var percentual = percentualDoItem(item);
+
+      /* Agrupamentos do extrato de posição trazem os itens dentro da lista
+         `itens`, sem valor/percentual próprios. */
+      if (Array.isArray(item.itens)) {
+        if (!valor) {
+          valor = item.itens.reduce(function (soma, filho) {
+            return soma + valorDoItem(filho);
+          }, 0);
+        }
+        if (!percentual) {
+          percentual = item.itens.reduce(function (soma, filho) {
+            return soma + percentualDoItem(filho);
+          }, 0);
+        }
+      }
+
+      return {
+        id: String(id),
+        nome: item.nome || item.nomeProduto || item.nomeProdutoExibicao || 'Sem nome',
+        valor: valor,
+        percentual: percentual,
+        quantidadeAtivos:
+          Number(
+            item.totalAtivos != null
+              ? item.totalAtivos
+              : item.totalItens != null
+              ? item.totalItens
+              : item.quantidadeAtivos != null
+              ? item.quantidadeAtivos
+              : 0
+          ) || 0
+      };
+    })
+    .filter(function (item) {
+      return item.valor > 0 || item.percentual > 0;
+    });
+}
+
+async function mapaLimitado(itens, limite, funcao) {
+  var resultados = new Array(itens.length);
+  var proximo = 0;
+
+  async function trabalhador() {
+    while (proximo < itens.length) {
+      var indice = proximo++;
+      try {
+        resultados[indice] = await funcao(itens[indice], indice);
+      } catch (erro) {
+        resultados[indice] = [];
+      }
+    }
+  }
+
+  var trabalhadores = [];
+  var quantidade = Math.min(limite, itens.length);
+  for (var i = 0; i < quantidade; i++) trabalhadores.push(trabalhador());
+  await Promise.all(trabalhadores);
+  return resultados;
+}
+
+/**
+ * Busca as posições detalhadas de cada produto. O endpoint devolve os
+ * ativos reais com instituição e valor; quando ele falha usamos os próprios
+ * produtos como linhas para não esconder o que a API já retornou.
+ */
+async function carregarAtivosDetalhados(produtos, token) {
+  var selecionados = produtos.slice(0, 60);
+
+  var listas = await mapaLimitado(selecionados, 5, async function (produto) {
+    var parametros = new URLSearchParams({
+      agrupamento: '2',
+      codigoProduto: produto.id,
+      tamanhoPagina: '10000'
+    });
+
+    var resposta = await apiB3(
+      '/negocio-posicao/api/extrato-posicao/v1/minha-carteira/ativos?' + parametros.toString(),
+      token
+    );
+
+    var corpo =
+      resposta && Object.prototype.hasOwnProperty.call(resposta, 'data')
+        ? resposta.data
+        : resposta;
+    var itens = (corpo && (corpo.ativos || corpo.itens)) || [];
+
+    return itens.map(function (item) {
+      return {
+        codigo: String(
+          item.id != null ? item.id : item.codigo != null ? item.codigo : ''
+        ),
+        nome: item.nome || item.nomeProduto || 'Sem nome',
+        classe: produto.nome,
+        instituicao: item.instituicao || item.nomeInstituicao || '—',
+        valor: valorDoItem(item),
+        percentual: 0
+      };
+    });
+  });
+
+  return listas.reduce(function (todos, lista) {
+    return todos.concat(lista);
+  }, []);
+}
+
+async function montarDadosReais(sessao) {
+  var token = sessao.token;
+
+  var pedidos = await Promise.allSettled([
+    apiB3('/negocio-home/api/home/v1/minha-carteira/resumo', token),
+    apiB3('/negocio-home/api/home/v1/minha-carteira/total-acumulado', token),
+    apiB3(
+      '/negocio-home/api/home/v3/minha-carteira?agrupamento=1&quantidadeItensAgrupamento=100',
+      token
+    ),
+    apiB3(
+      '/negocio-home/api/home/v3/minha-carteira?agrupamento=2&quantidadeItensAgrupamento=1000',
+      token
+    ),
+    apiB3(
+      '/negocio-home/api/home/v3/minha-carteira?agrupamento=3&quantidadeItensAgrupamento=1000',
+      token
+    ),
+    apiB3(
+      '/negocio-posicao/api/extrato-posicao/v1/minha-carteira?agrupamento=1',
+      token
+    ),
+    apiB3(
+      '/negocio-posicao/api/extrato-posicao/v1/minha-carteira?agrupamento=2',
+      token
+    ),
+    apiB3(
+      '/negocio-posicao/api/extrato-posicao/v1/minha-carteira?agrupamento=3',
+      token
+    )
+  ]);
+
+  function corpoDe(resultado) {
+    return desembrulhar(resultado) || {};
+  }
+
+  function itensDe(resultado) {
+    return normalizarItens(corpoDe(resultado).itens);
+  }
+
+  function agrupamentosDe(resultado) {
+    return normalizarItens(corpoDe(resultado).agrupamentos);
+  }
+
+  function primeiroComDados() {
+    for (var i = 0; i < arguments.length; i++) {
+      if (arguments[i] && arguments[i].length) return arguments[i];
+    }
+    return [];
+  }
+
+  var resumoBruto = corpoDe(pedidos[0]);
+  var totalBruto = corpoDe(pedidos[1]);
+  var posicaoClasse = corpoDe(pedidos[5]);
+  var posicaoProduto = corpoDe(pedidos[6]);
+
+  /* O próprio app da B3 usa o extrato de posição para as distribuições por
+     classe/produto (campos `itens`/`agrupamentos`) e o endpoint v3 para
+     instituições. Preferimos a lista plana (`itens`), que traz valor e
+     percentual prontos; `agrupamentos` fica como alternativa. */
+  var classes = primeiroComDados(
+    itensDe(pedidos[5]),
+    agrupamentosDe(pedidos[5]),
+    itensDe(pedidos[2])
+  );
+  var produtos = primeiroComDados(
+    itensDe(pedidos[6]),
+    agrupamentosDe(pedidos[6]),
+    itensDe(pedidos[3])
+  );
+  var instituicoes = primeiroComDados(
+    itensDe(pedidos[4]),
+    itensDe(pedidos[7]),
+    agrupamentosDe(pedidos[7])
+  );
+
+  var tudoFalhou =
+    !resumoBruto.variacaoPatrimonio &&
+    !totalBruto.totalAcumuladoFormatado &&
+    !classes.length &&
+    !produtos.length;
+
+  if (tudoFalhou) {
+    var primeiraFalha = pedidos.filter(function (p) {
+      return p.status === 'rejected';
+    })[0];
+    if (primeiraFalha) throw primeiraFalha.reason;
+    throw new ErroApi('vazio', 'A API da B3 não retornou dados para esta carteira.');
+  }
+
+  /* Resumo/total podem funcionar enquanto os endpoints de posição falham
+     (token sem permissão, por exemplo). Nesse caso não escondemos o erro
+     atrás de uma tabela vazia. */
+  if (!classes.length && !produtos.length && !instituicoes.length) {
+    var falhaPosicao = [pedidos[2], pedidos[3], pedidos[4], pedidos[5], pedidos[6], pedidos[7]]
+      .filter(function (p) {
+        return p.status === 'rejected';
+      })[0];
+
+    if (falhaPosicao) throw falhaPosicao.reason;
+  }
+
+  if (!classes.length && produtos.length) classes = produtos.slice();
+  if (!classes.length) classes = instituicoes.slice();
+
+  var somaClasses = classes.reduce(function (soma, item) {
+    return soma + item.valor;
+  }, 0);
+  var somaProdutos = produtos.reduce(function (soma, item) {
+    return soma + item.valor;
+  }, 0);
+
+  var totalAcumulado = numeroBR(
+    totalBruto.totalAcumuladoFormatado != null
+      ? totalBruto.totalAcumuladoFormatado
+      : totalBruto.totalAcumulado != null
+      ? totalBruto.totalAcumulado
+      : resumoBruto.valorTotal != null
+      ? resumoBruto.valorTotal
+      : 0
+  );
+
+  var valorTotal = totalAcumulado || somaClasses || somaProdutos;
+
+  /* Alguns agrupamentos só trazem percentual. Nesse caso derivamos o valor
+     a partir do patrimônio total para os gráficos não ficarem vazios. */
+  function completarValores(lista) {
+    if (!valorTotal) return;
+    lista.forEach(function (item) {
+      if (!item.valor && item.percentual > 0) {
+        item.valor = (item.percentual / 100) * valorTotal;
+      }
+    });
+  }
+
+  completarValores(classes);
+  completarValores(produtos);
+  completarValores(instituicoes);
+
+  var variacao = resumoBruto.variacaoPatrimonio || {};
+  var insights = resumoBruto.insights || {};
+
+  var quantidadeAtivos = Number(posicaoClasse.totalAtivos);
+  if (!isFinite(quantidadeAtivos) || quantidadeAtivos <= 0) {
+    quantidadeAtivos = Number(posicaoProduto.totalAtivos);
+  }
+  if (!isFinite(quantidadeAtivos) || quantidadeAtivos <= 0) {
+    quantidadeAtivos = produtos.reduce(function (soma, item) {
+      return soma + item.quantidadeAtivos;
+    }, 0);
+  }
+
+  var ativosDetalhados = [];
+  if (produtos.length) {
+    ativosDetalhados = await carregarAtivosDetalhados(produtos, token);
+  }
+
+  if (!ativosDetalhados.length && produtos.length) {
+    ativosDetalhados = produtos.map(function (produto) {
+      return {
+        codigo: produto.id,
+        nome: produto.nome,
+        classe: '—',
+        instituicao: '—',
+        valor: produto.valor,
+        percentual: 0
+      };
+    });
+  }
+
+  ativosDetalhados.forEach(function (ativo) {
+    ativo.percentual = valorTotal > 0 ? (ativo.valor / valorTotal) * 100 : 0;
+  });
+
+  if (!quantidadeAtivos) {
+    quantidadeAtivos = ativosDetalhados.length || produtos.length || classes.length;
+  }
+
+  var dataAtualizacao =
+    totalBruto.dataAtualizacao ||
+    resumoBruto.dataAtualizacao ||
+    posicaoClasse.dataAtualizacao ||
+    posicaoProduto.dataAtualizacao ||
+    new Date().toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' });
+
+  var carteira = {
+    investidor: sessao.investidor,
+    resumo: {
+      valorTotal: valorTotal,
+      valorVariacao: numeroBR(variacao.valorFormatado != null ? variacao.valorFormatado : variacao.valor),
+      porcentagemVariacao: numeroBR(
+        variacao.porcentagemFormatada != null
+          ? variacao.porcentagemFormatada
+          : variacao.porcentagem
+      ),
+      variacaoPositiva:
+        variacao.positivo != null
+          ? !!variacao.positivo
+          : numeroBR(variacao.valorFormatado != null ? variacao.valorFormatado : variacao.valor) >= 0,
+      quantidadeDias: variacao.quantidadeDias != null ? String(variacao.quantidadeDias) : null,
+      valorProventos: numeroBR(
+        insights.valorFormatado != null ? insights.valorFormatado : insights.valor
+      ),
+      quantidadeAtivos: quantidadeAtivos,
+      quantidadeProdutos: produtos.length,
+      dataAtualizacao: dataAtualizacao
+    },
+    distribuicao: {
+      classe: classes,
+      produto: produtos,
+      instituicao: instituicoes
+    },
+    produtos: produtos,
+    origem: 'b3',
+    atualizadoEm: new Date().toISOString()
+  };
+
+  var ativos = {
+    dataAtualizacao: dataAtualizacao,
+    total: valorTotal,
+    origem: 'b3',
+    ativos: ativosDetalhados
+  };
+
+  return { carteira: carteira, ativos: ativos };
+}
+
+/* ------------------------------------------------------- modo de testes UI */
+
+function lerFixture(nome) {
+  var caminho = path.join(RAIZ, 'testes', 'fixtures', nome);
+  return JSON.parse(fs.readFileSync(caminho, 'utf8'));
+}
+
+function montarDadosFixture() {
+  return {
+    carteira: lerFixture('carteira.json'),
+    ativos: lerFixture('ativos.json')
+  };
+}
+
+async function obterDados(sessao) {
+  if (sessao.cache && sessao.cache.expiraEm > Date.now()) {
+    return sessao.cache.dados;
+  }
+
+  /* Evita duas buscas completas quando /api/carteira e /api/ativos chegam
+     em paralelo na primeira carga da página. */
+  if (sessao.pendente) return sessao.pendente;
+
+  sessao.pendente = (async function () {
+    var dados = MODO_FIXTURE ? montarDadosFixture() : await montarDadosReais(sessao);
+
+    sessao.cache = {
+      dados: dados,
+      expiraEm: Date.now() + TTL_CACHE_MS
+    };
+
+    return dados;
+  })();
+
+  try {
+    return await sessao.pendente;
+  } finally {
+    sessao.pendente = null;
+  }
+}
+
+/* ==========================================================================
+   Rotas /api
+   ========================================================================== */
+
+async function tratarLogin(requisicao, resposta) {
+  if (!podeTentar(requisicao)) {
+    enviarJson(resposta, 429, {
+      erro: 'limite',
+      mensagem: 'Muitas tentativas de login. Aguarde alguns minutos e tente novamente.'
+    });
+    return;
+  }
+
+  var corpo;
+  try {
+    corpo = await lerCorpoJson(requisicao);
+  } catch (erro) {
+    enviarJson(resposta, 400, { erro: 'requisicao', mensagem: erro.message });
+    return;
+  }
+
+  var cpf = soDigitos(corpo.cpf);
+  var senha = typeof corpo.senha === 'string' ? corpo.senha : '';
+
+  if (cpf.length !== 11) {
+    enviarJson(resposta, 400, { erro: 'cpf', mensagem: 'Informe um CPF com 11 dígitos.' });
+    return;
+  }
+
+  if (!senha) {
+    enviarJson(resposta, 400, { erro: 'senha', mensagem: 'Informe a sua senha.' });
+    return;
+  }
+
+  if (MODO_FIXTURE) {
+    var idFake = criarSessao('token-de-teste', {
+      nome: 'Investidor Teste',
+      documento: formatarCPF(cpf),
+      cpf: cpf
+    }, Date.now() + TTL_SESSAO_MS);
+    enviarJson(
+      resposta,
+      200,
+      {
+        ok: true,
+        modoTeste: true,
+        investidor: { nome: 'Investidor Teste', documento: formatarCPF(cpf), cpf: cpf }
+      },
+      { 'Set-Cookie': cookieSessao(idFake, TTL_SESSAO_MS / 1000) }
+    );
+    return;
+  }
+
+  try {
+    var autenticacao = await autenticarB3(cpf, senha);
+    var claims = dadosDoIdToken(autenticacao.idToken);
+    var investidor = {
+      nome: nomeDoInvestidor(claims),
+      documento: formatarCPF(cpf),
+      cpf: cpf
+    };
+
+    var expiraEm = Math.min(
+      Date.now() + TTL_SESSAO_MS,
+      Date.now() + (autenticacao.expiresIn - 30) * 1000
+    );
+
+    var id = criarSessao(autenticacao.accessToken, investidor, expiraEm);
+    limparTentativas(requisicao);
+
+    enviarJson(
+      resposta,
+      200,
+      { ok: true, investidor: investidor },
+      { 'Set-Cookie': cookieSessao(id, (expiraEm - Date.now()) / 1000) }
+    );
+  } catch (erro) {
+    if (erro instanceof ErroLogin) {
+      var status =
+        erro.tipo === 'credenciais'
+          ? 401
+          : erro.tipo === 'mfa'
+            ? 409
+            : erro.tipo === 'antifraude'
+              ? 403
+              : erro.tipo === 'ambiente'
+                ? 503
+                : 502;
+      enviarJson(resposta, status, {
+        erro: erro.tipo,
+        mensagem: erro.message,
+        detalhe: erro.extra
+      });
+      return;
+    }
+    throw erro;
+  }
+}
+
+function tratarLogout(requisicao, resposta) {
+  var cookies = lerCookies(requisicao);
+  var id = cookies[COOKIE_SESSAO];
+  if (id) sessoes.delete(id);
+
+  enviarJson(resposta, 200, { ok: true }, {
+    'Set-Cookie': COOKIE_SESSAO + '=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0'
+  });
+}
+
+function tratarSessao(requisicao, resposta) {
+  var sessao = obterSessao(requisicao);
+
+  if (!sessao) {
+    enviarJson(resposta, 200, { autenticado: false, modoTeste: MODO_FIXTURE });
+    return;
+  }
+
+  enviarJson(resposta, 200, {
+    autenticado: true,
+    investidor: sessao.investidor,
+    modoTeste: MODO_FIXTURE
+  });
+}
+
+async function tratarDados(requisicao, resposta, tipo) {
+  var sessao = obterSessao(requisicao);
+
+  if (!sessao) {
+    enviarJson(resposta, 401, {
+      erro: 'nao_autenticado',
+      mensagem: 'Sessão expirada ou inexistente. Entre novamente com CPF e senha.'
+    });
+    return;
+  }
+
+  try {
+    var dados = await obterDados(sessao);
+    enviarJson(resposta, 200, tipo === 'ativos' ? dados.ativos : dados.carteira);
+  } catch (erro) {
+    if (erro instanceof ErroApi) {
+      if (erro.status === 401 || erro.status === 403) {
+        sessoes.delete(sessao.id);
+        enviarJson(resposta, 401, {
+          erro: 'nao_autenticado',
+          mensagem: 'O acesso à API da B3 expirou. Entre novamente.'
+        });
+        return;
+      }
+
+      enviarJson(resposta, 502, {
+        erro: erro.tipo,
+        mensagem: erro.message
+      });
+      return;
+    }
+    throw erro;
+  }
+}
+
+/* ==========================================================================
+   Arquivos estáticos
+   ========================================================================== */
+
+function enviarArquivo(resposta, caminho, metodo) {
+  fs.stat(caminho, function (erro, info) {
+    if (erro || !info.isFile()) {
+      enviarTexto(
+        resposta,
+        404,
+        '<!DOCTYPE html><html lang="pt-BR"><meta charset="utf-8">' +
+          '<title>404 — Área do Investidor B3</title>' +
+          '<body style="font-family:sans-serif;padding:48px;color:#1b2a3d">' +
+          '<h1 style="color:#0033a0">Página não encontrada</h1>' +
+          '<p>O caminho solicitado não existe neste projeto.</p>' +
+          '<p><a href="/login" style="color:#0f5bd7">Voltar ao login</a></p>' +
+          '</body></html>',
+        'text/html; charset=utf-8'
+      );
+      return;
+    }
+
+    var tipo = TIPOS[path.extname(caminho).toLowerCase()] || 'application/octet-stream';
+    resposta.writeHead(200, {
+      'Content-Type': tipo,
+      'Content-Length': info.size,
+      'Cache-Control': 'no-store',
+      'X-Content-Type-Options': 'nosniff'
+    });
+
+    if (metodo === 'HEAD') {
+      resposta.end();
+      return;
+    }
+
+    var fluxo = fs.createReadStream(caminho);
+    fluxo.on('error', function () {
+      resposta.destroy();
+    });
+    fluxo.pipe(resposta);
+  });
+}
+
+/* ==========================================================================
+   Roteador
+   ========================================================================== */
+
+async function rotear(requisicao, resposta) {
+  var metodo = requisicao.method || 'GET';
+
+  var caminho;
+  try {
+    caminho = decodeURIComponent(new URL(requisicao.url, 'http://localhost').pathname);
+  } catch (erro) {
+    enviarTexto(resposta, 400, 'URL inválida');
+    return;
+  }
+
+  /* ---------------------------------------------------------------- /api */
+  if (caminho.indexOf('/api/') === 0) {
+    if (caminho === '/api/login') {
+      if (metodo !== 'POST') {
+        resposta.writeHead(405, { Allow: 'POST' });
+        resposta.end();
+        return;
+      }
+      await tratarLogin(requisicao, resposta);
+      return;
+    }
+
+    if (caminho === '/api/logout') {
+      if (metodo !== 'POST') {
+        resposta.writeHead(405, { Allow: 'POST' });
+        resposta.end();
+        return;
+      }
+      tratarLogout(requisicao, resposta);
+      return;
+    }
+
+    if (caminho === '/api/sessao') {
+      if (metodo !== 'GET' && metodo !== 'HEAD') {
+        resposta.writeHead(405, { Allow: 'GET, HEAD' });
+        resposta.end();
+        return;
+      }
+      tratarSessao(requisicao, resposta);
+      return;
+    }
+
+    if (caminho === '/api/carteira' || caminho === '/api/carteira/') {
+      if (metodo !== 'GET' && metodo !== 'HEAD') {
+        resposta.writeHead(405, { Allow: 'GET, HEAD' });
+        resposta.end();
+        return;
+      }
+      await tratarDados(requisicao, resposta, 'carteira');
+      return;
+    }
+
+    if (caminho === '/api/ativos' || caminho === '/api/ativos/') {
+      if (metodo !== 'GET' && metodo !== 'HEAD') {
+        resposta.writeHead(405, { Allow: 'GET, HEAD' });
+        resposta.end();
+        return;
+      }
+      await tratarDados(requisicao, resposta, 'ativos');
+      return;
+    }
+
+    enviarJson(resposta, 404, { erro: 'rota', mensagem: 'Rota de API inexistente.' });
+    return;
+  }
+
+  /* ------------------------------------------------------------- estáticos */
+  if (metodo !== 'GET' && metodo !== 'HEAD') {
+    resposta.writeHead(405, { Allow: 'GET, HEAD' });
+    resposta.end('Método não permitido');
+    return;
+  }
+
+  if (caminho === '/favicon.ico') {
+    resposta.writeHead(204);
+    resposta.end();
+    return;
+  }
+
+  if (REDIRECIONAMENTOS[caminho]) {
+    resposta.writeHead(302, { Location: REDIRECIONAMENTOS[caminho] });
+    resposta.end();
+    return;
+  }
+
+  var relativo = ROTAS[caminho];
+
+  if (!relativo) {
+    var limpo = caminho.replace(/^\/+/, '');
+
+    if (limpo === '') {
+      resposta.writeHead(302, { Location: '/login' });
+      resposta.end();
+      return;
+    }
+
+    var destino = path.join(RAIZ, limpo);
+    var dentroDaRaiz = destino === RAIZ || destino.indexOf(RAIZ + path.sep) === 0;
+
+    if (!dentroDaRaiz) {
+      enviarTexto(resposta, 403, 'Acesso negado');
+      return;
+    }
+
+    fs.stat(destino, function (erro, info) {
+      if (!erro && info.isDirectory()) {
+        enviarArquivo(resposta, path.join(destino, 'index.html'), metodo);
+        return;
+      }
+      enviarArquivo(resposta, destino, metodo);
+    });
+    return;
+  }
+
+  enviarArquivo(resposta, path.join(RAIZ, relativo), metodo);
+}
+
+/* ==========================================================================
+   Início
+   ========================================================================== */
+
+var servidor = http.createServer(function (requisicao, resposta) {
+  rotear(requisicao, resposta).catch(function (erro) {
+    console.error('[erro]', erro && erro.message ? erro.message : erro);
+
+    if (!resposta.headersSent) {
+      enviarJson(resposta, 500, {
+        erro: 'interno',
+        mensagem: 'Erro interno no servidor local.'
+      });
+    } else {
+      resposta.destroy();
+    }
+  });
+});
+
+servidor.listen(PORTA, function () {
+  console.log('');
+  console.log('  Área do Investidor B3 — servidor local');
+  console.log('  --------------------------------------');
+  console.log('  Login 1 (CPF):     http://localhost:' + PORTA + '/login');
+  console.log('  Login 2 (senha):   http://localhost:' + PORTA + '/login2');
+  console.log('  Minha carteira:    http://localhost:' + PORTA + '/minha-carteira/visao-geral/produto');
+  console.log('  API (B3 real):     /api/carteira e /api/ativos');
+  console.log('');
+
+  if (MODO_FIXTURE) {
+    console.log('  ATENÇÃO: B3_FIXTURES=1 — respostas de teste, sem acesso à B3.');
+  } else {
+    console.log('  Login real via Azure AD B2C. O token fica apenas em memória.');
+  }
+
+  console.log('  Pressione Ctrl+C para encerrar.');
+  console.log('');
+});

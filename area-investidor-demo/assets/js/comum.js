@@ -1,0 +1,443 @@
+/* ==========================================================================
+   Utilitários compartilhados — Área do Investidor B3 (demo)
+   ========================================================================== */
+
+(function (global) {
+  'use strict';
+
+  var CHAVE_SESSAO = 'b3.area-investidor.demo';
+  var CHAVE_CPF = 'b3.area-investidor.ultimo-cpf';
+
+  var CORES = [
+    '#0033a0',
+    '#0f7bd7',
+    '#12b886',
+    '#fab005',
+    '#f76707',
+    '#7048e8',
+    '#e64980',
+    '#22b8cf',
+    '#868e96',
+    '#c92a2a',
+    '#5c7cfa'
+  ];
+
+  /* ---------------------------------------------------------------- números */
+
+  var moedaBR = new Intl.NumberFormat('pt-BR', {
+    style: 'currency',
+    currency: 'BRL',
+    minimumFractionDigits: 2
+  });
+
+  var numeroBR = new Intl.NumberFormat('pt-BR');
+
+  function formatarMoeda(valor) {
+    return moedaBR.format(Number(valor) || 0);
+  }
+
+  function formatarNumero(valor, casas) {
+    if (typeof casas === 'number') {
+      return Number(valor || 0).toLocaleString('pt-BR', {
+        minimumFractionDigits: casas,
+        maximumFractionDigits: casas
+      });
+    }
+    return numeroBR.format(Number(valor) || 0);
+  }
+
+  function formatarPercentual(valor, casas) {
+    var n = Number(valor) || 0;
+    return (
+      n.toLocaleString('pt-BR', {
+        minimumFractionDigits: casas == null ? 2 : casas,
+        maximumFractionDigits: casas == null ? 2 : casas
+      }) + '%'
+    );
+  }
+
+  function formatarCompacto(valor) {
+    var n = Number(valor) || 0;
+    var abs = Math.abs(n);
+    if (abs >= 1e9) return 'R$ ' + (n / 1e9).toFixed(2).replace('.', ',') + ' bi';
+    if (abs >= 1e6) return 'R$ ' + (n / 1e6).toFixed(2).replace('.', ',') + ' mi';
+    if (abs >= 1e3) return 'R$ ' + (n / 1e3).toFixed(1).replace('.', ',') + ' mil';
+    return formatarMoeda(n);
+  }
+
+  /* -------------------------------------------------------------------- CPF */
+
+  function somenteDigitos(texto) {
+    return String(texto == null ? '' : texto).replace(/\D+/g, '');
+  }
+
+  function formatarCPF(valor) {
+    var d = somenteDigitos(valor).slice(0, 11);
+    if (d.length > 9) return d.replace(/(\d{3})(\d{3})(\d{3})(\d{0,2})/, '$1.$2.$3-$4');
+    if (d.length > 6) return d.replace(/(\d{3})(\d{3})(\d{0,3})/, '$1.$2.$3');
+    if (d.length > 3) return d.replace(/(\d{3})(\d{0,3})/, '$1.$2');
+    return d;
+  }
+
+  function validarCPF(valor) {
+    var cpf = somenteDigitos(valor);
+    if (cpf.length !== 11) return false;
+    if (/^(\d)\1{10}$/.test(cpf)) return false;
+
+    var soma = 0;
+    var i;
+    for (i = 0; i < 9; i++) soma += Number(cpf[i]) * (10 - i);
+    var resto = (soma * 10) % 11;
+    if (resto === 10) resto = 0;
+    if (resto !== Number(cpf[9])) return false;
+
+    soma = 0;
+    for (i = 0; i < 10; i++) soma += Number(cpf[i]) * (11 - i);
+    resto = (soma * 10) % 11;
+    if (resto === 10) resto = 0;
+    return resto === Number(cpf[10]);
+  }
+
+  /* ---------------------------------------------------------------- sessão */
+
+  function salvarSessao(dados) {
+    try {
+      global.sessionStorage.setItem(CHAVE_SESSAO, JSON.stringify(dados));
+    } catch (e) {
+      /* modo privado / file:// sem storage */
+    }
+  }
+
+  function obterSessao() {
+    try {
+      var bruto = global.sessionStorage.getItem(CHAVE_SESSAO);
+      return bruto ? JSON.parse(bruto) : null;
+    } catch (e) {
+      return null;
+    }
+  }
+
+  function encerrarSessao() {
+    try {
+      global.sessionStorage.removeItem(CHAVE_SESSAO);
+    } catch (e) {
+      /* ignora */
+    }
+  }
+
+  function lembrarCPF(cpf) {
+    try {
+      global.localStorage.setItem(CHAVE_CPF, somenteDigitos(cpf));
+    } catch (e) {
+      /* ignora */
+    }
+  }
+
+  function cpfLembrado() {
+    try {
+      return global.localStorage.getItem(CHAVE_CPF) || '';
+    } catch (e) {
+      return '';
+    }
+  }
+
+  /* ----------------------------------------------------------------- toast */
+
+  var toastTimer = null;
+
+  function toast(mensagem, ms) {
+    var el = document.getElementById('toast');
+    if (!el) {
+      el = document.createElement('div');
+      el.id = 'toast';
+      el.className = 'toast';
+      el.setAttribute('role', 'status');
+      document.body.appendChild(el);
+    }
+    el.textContent = mensagem;
+    el.classList.add('toast--visivel');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () {
+      el.classList.remove('toast--visivel');
+    }, ms || 2600);
+  }
+
+  /* ------------------------------------------------------- gráfico de pizza */
+
+  function svgEl(tag, attrs) {
+    var el = document.createElementNS('http://www.w3.org/2000/svg', tag);
+    Object.keys(attrs || {}).forEach(function (chave) {
+      el.setAttribute(chave, attrs[chave]);
+    });
+    return el;
+  }
+
+  function ponto(cx, cy, raio, angulo) {
+    return [cx + raio * Math.cos(angulo), cy + raio * Math.sin(angulo)];
+  }
+
+  function caminhoFatia(cx, cy, rExterno, rInterno, inicio, fim) {
+    var a = ponto(cx, cy, rExterno, inicio);
+    var b = ponto(cx, cy, rExterno, fim);
+    var c = ponto(cx, cy, rInterno, fim);
+    var d = ponto(cx, cy, rInterno, inicio);
+    var grandeArco = fim - inicio > Math.PI ? 1 : 0;
+
+    return [
+      'M', a[0].toFixed(3), a[1].toFixed(3),
+      'A', rExterno, rExterno, 0, grandeArco, 1, b[0].toFixed(3), b[1].toFixed(3),
+      'L', c[0].toFixed(3), c[1].toFixed(3),
+      'A', rInterno, rInterno, 0, grandeArco, 0, d[0].toFixed(3), d[1].toFixed(3),
+      'Z'
+    ].join(' ');
+  }
+
+  /**
+   * Desenha um gráfico de rosca em SVG puro.
+   * @param {HTMLElement} container elemento .grafico
+   * @param {Array<{nome:string, valor:number, cor?:string}>} dados
+   * @param {{rotuloCentro?:string, mascarar?:boolean}} opcoes
+   */
+  function criarGraficoPizza(container, dados, opcoes) {
+    opcoes = opcoes || {};
+    if (!container) return;
+
+    var itens = (dados || [])
+      .filter(function (d) { return Number(d.valor) > 0; })
+      .map(function (d, i) {
+        return {
+          nome: d.nome,
+          valor: Number(d.valor),
+          cor: d.cor || CORES[i % CORES.length]
+        };
+      });
+
+    container.innerHTML = '';
+
+    if (!itens.length) {
+      container.innerHTML = '<p class="estado-vazio">Sem dados para exibir.</p>';
+      return;
+    }
+
+    var total = itens.reduce(function (soma, d) { return soma + d.valor; }, 0);
+    var mascarar = !!opcoes.mascarar;
+
+    var tamanho = 200;
+    var cx = tamanho / 2;
+    var cy = tamanho / 2;
+    var rExterno = 86;
+    var rInterno = 55;
+
+    var svg = svgEl('svg', {
+      viewBox: '0 0 ' + tamanho + ' ' + tamanho,
+      class: 'grafico__svg',
+      role: 'img',
+      'aria-label': opcoes.rotuloCentro || 'Gráfico de distribuição'
+    });
+
+    var grupo = svgEl('g', {});
+    var fatias = [];
+
+    if (itens.length === 1) {
+      var anel = svgEl('circle', {
+        cx: cx,
+        cy: cy,
+        r: (rExterno + rInterno) / 2,
+        fill: 'none',
+        stroke: itens[0].cor,
+        'stroke-width': rExterno - rInterno
+      });
+      grupo.appendChild(anel);
+      fatias.push(anel);
+    } else {
+      var angulo = -Math.PI / 2;
+      itens.forEach(function (item, i) {
+        var fracao = item.valor / total;
+        var fim = angulo + fracao * Math.PI * 2;
+        var path = svgEl('path', {
+          d: caminhoFatia(cx, cy, rExterno, rInterno, angulo, fim),
+          fill: item.cor,
+          class: 'grafico__fatia'
+        });
+        var titulo = svgEl('title', {});
+        titulo.textContent =
+          item.nome + ': ' + formatarMoeda(item.valor) + ' (' + formatarPercentual(fracao * 100) + ')';
+        path.appendChild(titulo);
+        grupo.appendChild(path);
+        fatias.push(path);
+        angulo = fim;
+      });
+    }
+
+    svg.appendChild(grupo);
+
+    var valorCentro = svgEl('text', {
+      x: cx,
+      y: cy - 2,
+      class: 'grafico__centro-valor'
+    });
+    valorCentro.textContent = mascarar ? '••••••' : formatarCompacto(total);
+
+    var rotuloCentro = svgEl('text', {
+      x: cx,
+      y: cy + 13,
+      class: 'grafico__centro-rotulo'
+    });
+    rotuloCentro.textContent = opcoes.rotuloCentro || 'Total';
+
+    svg.appendChild(valorCentro);
+    svg.appendChild(rotuloCentro);
+    container.appendChild(svg);
+
+    /* legenda */
+    var lista = document.createElement('ul');
+    lista.className = 'legenda';
+
+    itens.forEach(function (item, i) {
+      var pct = (item.valor / total) * 100;
+      var li = document.createElement('li');
+      li.className = 'legenda__item';
+
+      var cor = document.createElement('span');
+      cor.className = 'legenda__cor';
+      cor.style.background = item.cor;
+
+      var nome = document.createElement('span');
+      nome.className = 'legenda__nome';
+      nome.textContent = item.nome;
+      nome.title = item.nome;
+
+      var valor = document.createElement('span');
+      valor.className = 'legenda__valor';
+      valor.textContent = mascarar ? '••••••' : formatarMoeda(item.valor);
+
+      var pctEl = document.createElement('span');
+      pctEl.className = 'legenda__pct';
+      pctEl.textContent = formatarPercentual(pct);
+
+      li.appendChild(cor);
+      li.appendChild(nome);
+      li.appendChild(valor);
+      li.appendChild(pctEl);
+      lista.appendChild(li);
+
+      function destacar(ativo) {
+        fatias.forEach(function (f, j) {
+          f.classList.toggle('grafico__fatia--apagada', ativo && j !== i);
+        });
+        if (ativo) {
+          valorCentro.textContent = mascarar ? '••••••' : formatarCompacto(item.valor);
+          rotuloCentro.textContent = item.nome;
+        } else {
+          valorCentro.textContent = mascarar ? '••••••' : formatarCompacto(total);
+          rotuloCentro.textContent = opcoes.rotuloCentro || 'Total';
+        }
+      }
+
+      li.addEventListener('mouseenter', function () { destacar(true); });
+      li.addEventListener('mouseleave', function () { destacar(false); });
+      li.addEventListener('focus', function () { destacar(true); });
+      li.addEventListener('blur', function () { destacar(false); });
+
+      if (fatias[i]) {
+        fatias[i].addEventListener('mouseenter', function () { destacar(true); });
+        fatias[i].addEventListener('mouseleave', function () { destacar(false); });
+      }
+    });
+
+    container.appendChild(lista);
+  }
+
+  /* --------------------------------------------------------- carregar dados */
+
+  function requisitarJson(url, opcoes) {
+    return fetch(url, {
+      cache: 'no-store',
+      credentials: 'same-origin',
+      headers: { Accept: 'application/json' },
+      method: (opcoes && opcoes.method) || 'GET'
+    }).then(function (resposta) {
+      if (resposta.status === 401) {
+        var naoAutenticado = new Error('Sessão expirada.');
+        naoAutenticado.codigo = 'nao_autenticado';
+        throw naoAutenticado;
+      }
+
+      return resposta
+        .json()
+        .catch(function () {
+          return {};
+        })
+        .then(function (corpo) {
+          if (!resposta.ok) {
+            var falha = new Error(
+              (corpo && corpo.mensagem) || 'A API respondeu HTTP ' + resposta.status + '.'
+            );
+            falha.codigo = (corpo && corpo.erro) || 'http';
+            falha.status = resposta.status;
+            falha.corpo = corpo;
+            throw falha;
+          }
+          return corpo;
+        });
+    });
+  }
+
+  /**
+   * Busca os dados reais da carteira no servidor local, que por sua vez
+   * consulta a API da B3 com o token obtido no login. Não existe fallback
+   * com dados fictícios: sem sessão válida, a promessa é rejeitada.
+   */
+  function carregarDados() {
+    return Promise.all([
+      requisitarJson('../../../api/carteira'),
+      requisitarJson('../../../api/ativos')
+    ]).then(function (resultados) {
+      return {
+        carteira: resultados[0],
+        ativos: resultados[1],
+        origem: 'b3'
+      };
+    });
+  }
+
+  function obterSessaoRemota() {
+    return requisitarJson('../../../api/sessao').catch(function () {
+      return { autenticado: false };
+    });
+  }
+
+  function sair() {
+    return fetch('../../../api/logout', {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: { Accept: 'application/json' }
+    }).catch(function () {
+      return null;
+    });
+  }
+
+  /* ------------------------------------------------------------------ expor */
+
+  global.B3 = {
+    CORES: CORES,
+    formatarMoeda: formatarMoeda,
+    formatarNumero: formatarNumero,
+    formatarPercentual: formatarPercentual,
+    formatarCompacto: formatarCompacto,
+    formatarCPF: formatarCPF,
+    somenteDigitos: somenteDigitos,
+    validarCPF: validarCPF,
+    salvarSessao: salvarSessao,
+    obterSessao: obterSessao,
+    encerrarSessao: encerrarSessao,
+    lembrarCPF: lembrarCPF,
+    cpfLembrado: cpfLembrado,
+    toast: toast,
+    criarGraficoPizza: criarGraficoPizza,
+    carregarDados: carregarDados,
+    obterSessaoRemota: obterSessaoRemota,
+    sair: sair,
+    requisitarJson: requisitarJson
+  };
+})(window);

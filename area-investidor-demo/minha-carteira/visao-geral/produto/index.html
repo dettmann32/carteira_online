@@ -1,0 +1,209 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="description" content="Minha carteira da Área do Investidor da B3 com dados reais." />
+  <title>Minha Carteira | Área do Investidor B3</title>
+  <link rel="icon" href="../../../assets/favicon.svg" type="image/svg+xml" />
+  <link rel="stylesheet" href="../../../assets/css/estilo.css" />
+</head>
+<body>
+  <header class="topo app-topo">
+    <div class="topo__conteudo">
+      <a class="marca" href="./" aria-label="Área do Investidor B3">
+        <span class="marca__logo" aria-hidden="true">B3</span>
+        <span class="marca__nome">
+          <strong>Área do Investidor</strong>
+          <span>Brasil, Bolsa, Balcão</span>
+        </span>
+      </a>
+
+      <nav class="app-topo__nav" aria-label="Navegação principal">
+        <a class="aba aba--ativa" href="./" aria-current="page">Visão geral</a>
+        <a class="aba" href="#" data-recurso="Posição">Posição</a>
+        <a class="aba" href="#" data-recurso="Proventos">Proventos</a>
+        <a class="aba" href="#" data-recurso="Extratos">Extratos</a>
+        <a class="aba" href="#" data-recurso="Relatórios">Relatórios</a>
+      </nav>
+
+      <div class="usuario">
+        <span class="usuario__avatar" id="avatar-investidor" aria-hidden="true">ID</span>
+        <span class="usuario__info">
+          <strong id="nome-investidor">Investidor</strong>
+          <span id="documento-investidor">—</span>
+        </span>
+        <button class="botao-sair" type="button" id="botao-sair">Sair</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="conteudo">
+    <div class="aviso-api" id="aviso-api" role="status">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+        <circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="1.7"/>
+        <path d="M12 8v5m0 3.2v.1" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/>
+      </svg>
+      <span>Não foi possível consultar a API da B3. Verifique a conexão e tente novamente.</span>
+    </div>
+
+    <div class="cabecalho-pagina">
+      <div>
+        <h1>Minha carteira</h1>
+        <p id="linha-atualizacao">Visão geral dos seus investimentos.</p>
+      </div>
+      <div class="cabecalho-pagina__acoes">
+        <span class="chip-data">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+            <rect x="3.5" y="5" width="17" height="15" rx="3" stroke="currentColor" stroke-width="1.6"/>
+            <path d="M8 3v4m8-4v4M3.5 10h17" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>
+          </svg>
+          Posição de <strong id="chip-data">—</strong>
+        </span>
+        <button class="botao-mini" type="button" id="botao-ocultar" aria-pressed="false">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+            <path d="M2.5 12S6 5.8 12 5.8 21.5 12 21.5 12 18 18.2 12 18.2 2.5 12 2.5 12Z" stroke="currentColor" stroke-width="1.6"/>
+            <circle cx="12" cy="12" r="3" stroke="currentColor" stroke-width="1.6"/>
+          </svg>
+          <span id="rotulo-ocultar">Ocultar valores</span>
+        </button>
+        <button class="botao-mini botao-mini--azul" type="button" id="botao-atualizar">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+            <path d="M20 12a8 8 0 1 1-2.6-5.9M20 4v5h-5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+          Atualizar
+        </button>
+      </div>
+    </div>
+
+    <section class="grade-resumo" aria-label="Resumo da carteira">
+      <article class="cartao cartao-resumo cartao-resumo--destaque">
+        <span class="cartao-resumo__rotulo">Patrimônio total</span>
+        <strong class="cartao-resumo__valor" id="valor-total">—</strong>
+        <span class="variacao variacao--alta" id="variacao-total">—</span>
+        <span class="cartao-resumo__nota" id="nota-total">—</span>
+      </article>
+
+      <article class="cartao cartao-resumo">
+        <span class="cartao-resumo__rotulo">Variação no dia</span>
+        <strong class="cartao-resumo__valor" id="valor-variacao">—</strong>
+        <span class="cartao-resumo__nota" id="nota-variacao">—</span>
+      </article>
+
+      <article class="cartao cartao-resumo">
+        <span class="cartao-resumo__rotulo">Proventos recebidos</span>
+        <strong class="cartao-resumo__valor" id="valor-proventos">—</strong>
+        <span class="cartao-resumo__nota">Últimos 12 meses</span>
+      </article>
+
+      <article class="cartao cartao-resumo">
+        <span class="cartao-resumo__rotulo">Ativos na carteira</span>
+        <strong class="cartao-resumo__valor" id="valor-ativos">—</strong>
+        <span class="cartao-resumo__nota" id="nota-ativos">—</span>
+      </article>
+    </section>
+
+    <section aria-labelledby="titulo-distribuicao">
+      <div class="barra-ferramentas">
+        <h2 class="barra-ferramentas__titulo" id="titulo-distribuicao">Distribuição da carteira</h2>
+        <span class="chip-data" id="chip-origem">Carregando…</span>
+        <span class="barra-ferramentas__espaco"></span>
+        <span class="cartao-tabela__contagem">Passe o mouse nas fatias ou na legenda para ver detalhes</span>
+      </div>
+
+      <div class="grade-graficos">
+        <article class="cartao cartao-grafico">
+          <div class="cartao-grafico__topo">
+            <div>
+              <h2>Por classe</h2>
+              <p class="cartao-grafico__subtitulo">Participação por tipo de investimento</p>
+            </div>
+          </div>
+          <div class="grafico" id="grafico-classe"></div>
+        </article>
+
+        <article class="cartao cartao-grafico">
+          <div class="cartao-grafico__topo">
+            <div>
+              <h2>Por ativo</h2>
+              <p class="cartao-grafico__subtitulo">Maiores posições da carteira</p>
+            </div>
+          </div>
+          <div class="grafico" id="grafico-ativo"></div>
+        </article>
+
+        <article class="cartao cartao-grafico">
+          <div class="cartao-grafico__topo">
+            <div>
+              <h2>Por instituição</h2>
+              <p class="cartao-grafico__subtitulo">Onde seus ativos estão custodiados</p>
+            </div>
+          </div>
+          <div class="grafico" id="grafico-instituicao"></div>
+        </article>
+      </div>
+    </section>
+
+    <section class="cartao cartao-tabela" aria-labelledby="titulo-ativos">
+      <div class="cartao-tabela__topo">
+        <div>
+          <h2 id="titulo-ativos">Ativos da carteira</h2>
+          <span class="cartao-tabela__contagem" id="contagem-ativos">Carregando…</span>
+        </div>
+        <div class="cabecalho-pagina__acoes">
+          <div class="campo-busca">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+              <circle cx="11" cy="11" r="6.5" stroke="currentColor" stroke-width="1.7"/>
+              <path d="m16 16 4.5 4.5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/>
+            </svg>
+            <input id="busca-ativo" type="search" placeholder="Buscar ativo, classe ou instituição" aria-label="Buscar ativo" />
+          </div>
+          <select class="select-filtro" id="filtro-classe" aria-label="Filtrar por classe">
+            <option value="">Todas as classes</option>
+          </select>
+          <button class="botao-mini" type="button" id="botao-limpar">Limpar</button>
+          <button class="botao-mini" type="button" id="botao-csv">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+              <path d="M12 4v11m0 0 4-4m-4 4-4-4M5 19h14" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+            Exportar CSV
+          </button>
+        </div>
+      </div>
+
+      <div class="tabela-envoltorio">
+        <table class="tabela">
+          <thead>
+            <tr>
+              <th scope="col">Ativo / produto</th>
+              <th scope="col">Classe</th>
+              <th scope="col">Instituição</th>
+              <th scope="col" class="num">% da carteira</th>
+              <th scope="col" class="num">Valor</th>
+            </tr>
+          </thead>
+          <tbody id="corpo-ativos"></tbody>
+        </table>
+      </div>
+
+      <div class="estado-vazio" id="tabela-vazia" hidden>
+        <strong>Nenhum ativo encontrado</strong>
+        Ajuste a busca ou o filtro de classe para ver outros resultados.
+      </div>
+    </section>
+
+    <p class="cartao-tabela__contagem" style="margin-top:14px;">
+      Dados obtidos da API da B3 com o token da sessão autenticada. O token permanece
+      apenas no servidor local e nunca é exposto ao navegador.
+    </p>
+  </main>
+
+  <footer class="rodape-app">
+    Área do Investidor B3 — projeto local em HTML, CSS e JavaScript · dados reais da API
+    <a href="../../../login/">Voltar ao login</a>
+  </footer>
+
+  <script src="../../../assets/js/comum.js"></script>
+  <script src="../../../assets/js/carteira.js"></script>
+</body>
+</html>

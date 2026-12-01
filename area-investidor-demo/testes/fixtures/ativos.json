@@ -1,0 +1,139 @@
+{
+  "dataAtualizacao": "01/12/2026 18:00",
+  "ativos": [
+    {
+      "codigo": "PETR4",
+      "nome": "Petrobras PN",
+      "classe": "Renda Variável",
+      "setor": "Petróleo e Gás",
+      "instituicao": "B3 Corretora",
+      "quantidade": 3200,
+      "preco": 38.42,
+      "valor": 122944,
+      "variacao": 1.82,
+      "percentual": 9.57
+    },
+    {
+      "codigo": "ITUB4",
+      "nome": "Itaú Unibanco PN",
+      "classe": "Renda Variável",
+      "setor": "Bancos",
+      "instituicao": "B3 Corretora",
+      "quantidade": 4800,
+      "preco": 31.85,
+      "valor": 152880,
+      "variacao": 0.95,
+      "percentual": 11.9
+    },
+    {
+      "codigo": "VALE3",
+      "nome": "Vale ON",
+      "classe": "Renda Variável",
+      "setor": "Mineração",
+      "instituicao": "B3 Corretora",
+      "quantidade": 1500,
+      "preco": 61.2,
+      "valor": 91800,
+      "variacao": -1.24,
+      "percentual": 7.15
+    },
+    {
+      "codigo": "BBAS3",
+      "nome": "Banco do Brasil ON",
+      "classe": "Renda Variável",
+      "setor": "Bancos",
+      "instituicao": "B3 Corretora",
+      "quantidade": 1800,
+      "preco": 27.4,
+      "valor": 49320,
+      "variacao": 0.64,
+      "percentual": 3.84
+    },
+    {
+      "codigo": "WEGE3",
+      "nome": "WEG ON",
+      "classe": "Renda Variável",
+      "setor": "Bens Industriais",
+      "instituicao": "B3 Corretora",
+      "quantidade": 1000,
+      "preco": 52.3,
+      "valor": 52300,
+      "variacao": 2.11,
+      "percentual": 4.07
+    },
+    {
+      "codigo": "IVVB11",
+      "nome": "iShares S&P 500 ETF",
+      "classe": "Renda Variável",
+      "setor": "ETF Internacional",
+      "instituicao": "B3 Corretora",
+      "quantidade": 400,
+      "preco": 358.34,
+      "valor": 143336,
+      "variacao": 0.38,
+      "percentual": 11.16
+    },
+    {
+      "codigo": "CDB B3 2027",
+      "nome": "CDB B3 2027 (Prefixado)",
+      "classe": "Renda Fixa",
+      "setor": "Crédito Privado",
+      "instituicao": "B3 DTVM",
+      "quantidade": 1,
+      "preco": 248450,
+      "valor": 248450,
+      "variacao": 0.12,
+      "percentual": 19.34
+    },
+    {
+      "codigo": "LCI B3 2028",
+      "nome": "LCI B3 2028 (IPCA+)",
+      "classe": "Renda Fixa",
+      "setor": "Crédito Imobiliário",
+      "instituicao": "B3 DTVM",
+      "quantidade": 1,
+      "preco": 183470.15,
+      "valor": 183470.15,
+      "variacao": 0.08,
+      "percentual": 14.28
+    },
+    {
+      "codigo": "TESOURO SELIC 2029",
+      "nome": "Tesouro Selic 2029",
+      "classe": "Tesouro Direto",
+      "setor": "Títulos Públicos",
+      "instituicao": "B3 DTVM",
+      "quantidade": 1,
+      "preco": 86410.25,
+      "valor": 86410.25,
+      "variacao": 0.05,
+      "percentual": 6.73
+    },
+    {
+      "codigo": "FUNDO MM B3",
+      "nome": "Fundo Multimercado B3",
+      "classe": "Fundos",
+      "setor": "Multimercado",
+      "instituicao": "B3 Asset",
+      "quantidade": 1,
+      "preco": 124300,
+      "valor": 124300,
+      "variacao": 0.72,
+      "percentual": 9.68
+    },
+    {
+      "codigo": "PREV B3",
+      "nome": "Previdência B3 Prev",
+      "classe": "Previdência",
+      "setor": "Previdência Privada",
+      "instituicao": "B3 Asset",
+      "quantidade": 1,
+      "preco": 29420,
+      "valor": 29420,
+      "variacao": 0.31,
+      "percentual": 2.29
+    }
+  ],
+  "origem": "b3",
+  "total": 1284630.4
+}

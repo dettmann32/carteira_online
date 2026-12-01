@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="description" content="Demonstração da Área do Investidor da B3 — etapa 1: CPF." />
+  <title>Área do Investidor | B3 — Acessar</title>
+  <link rel="icon" href="../assets/favicon.svg" type="image/svg+xml" />
+  <link rel="stylesheet" href="../assets/css/estilo.css" />
+</head>
+<body>
+  <header class="topo">
+    <div class="topo__conteudo">
+      <a class="marca" href="./" aria-label="Área do Investidor B3">
+        <span class="marca__logo" aria-hidden="true">B3</span>
+        <span class="marca__nome">
+          <strong>Área do Investidor</strong>
+          <span>Brasil, Bolsa, Balcão</span>
+        </span>
+      </a>
+      <nav class="topo__acoes" aria-label="Ajuda">
+        <a class="topo__link" href="#" id="link-ajuda">Precisa de ajuda?</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="pagina-login">
+    <section class="cartao-login" aria-labelledby="titulo-login">
+      <span class="selo-seguranca">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+          <path d="M12 2 4 5.5V11c0 5 3.4 9.3 8 10.5 4.6-1.2 8-5.5 8-10.5V5.5L12 2Z" fill="currentColor" opacity=".16"/>
+          <path d="M12 2 4 5.5V11c0 5 3.4 9.3 8 10.5 4.6-1.2 8-5.5 8-10.5V5.5L12 2Z" stroke="currentColor" stroke-width="1.6"/>
+          <path d="m8.5 11.5 2.4 2.4 4.6-4.8" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+        Ambiente seguro
+      </span>
+
+      <h1 id="titulo-login">Acesse sua carteira</h1>
+      <p class="cartao-login__subtitulo">
+        Informe seu CPF para consultar investimentos, extratos, proventos e muito mais.
+      </p>
+
+      <form id="form-cpf" novalidate>
+        <div class="campo" id="campo-cpf">
+          <label for="cpf">CPF</label>
+          <div class="campo__controle">
+            <input
+              id="cpf"
+              name="cpf"
+              type="text"
+              inputmode="numeric"
+              autocomplete="username"
+              placeholder="000.000.000-00"
+              maxlength="14"
+              aria-describedby="erro-cpf ajuda-cpf"
+              required
+            />
+          </div>
+          <p class="campo__erro" id="erro-cpf" role="alert">Informe um CPF válido com 11 dígitos.</p>
+        </div>
+
+        <p class="ajuda" id="ajuda-cpf">
+          Apenas números. O CPF é usado para localizar seu cadastro na B3.
+        </p>
+
+        <button class="botao" type="submit" id="botao-continuar">
+          Continuar
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+            <path d="M5 12h13m0 0-5-5m5 5-5 5" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+        </button>
+      </form>
+
+      <button class="link-demo" type="button" id="botao-demo">
+        Preencher CPF de exemplo — 123.456.789-09
+      </button>
+
+      <div class="divisor">ou</div>
+
+      <p class="ajuda" style="margin:0 0 14px; text-align:center;">
+        Ainda não tem cadastro?
+        <a href="#" id="link-cadastro">Criar minha conta na B3</a>
+      </p>
+
+      <footer class="rodape-login">
+        <p><strong>Projeto local.</strong> O CPF é enviado apenas ao servidor da sua máquina.</p>
+        <p>O login real é feito no Azure AD B2C da B3. Use seus dados verdadeiros.</p>
+      </footer>
+    </section>
+  </main>
+
+  <script src="../assets/js/comum.js"></script>
+  <script src="../assets/js/login.js"></script>
+</body>
+</html>

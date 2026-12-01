@@ -1,0 +1,13 @@
+{
+  "name": "area-investidor-b3-demo",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Fluxo de login e carteira da Área do Investidor da B3 em HTML, CSS e JS puro, com autenticação real no Azure AD B2C e dados reais da API.",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "license": "MIT"
+}

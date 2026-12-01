@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="description" content="Demonstração da Área do Investidor da B3 — etapa 2: senha." />
+  <title>Área do Investidor | B3 — Senha</title>
+  <link rel="icon" href="../assets/favicon.svg" type="image/svg+xml" />
+  <link rel="stylesheet" href="../assets/css/estilo.css" />
+</head>
+<body>
+  <header class="topo">
+    <div class="topo__conteudo">
+      <a class="marca" href="../login/" aria-label="Área do Investidor B3">
+        <span class="marca__logo" aria-hidden="true">B3</span>
+        <span class="marca__nome">
+          <strong>Área do Investidor</strong>
+          <span>Brasil, Bolsa, Balcão</span>
+        </span>
+      </a>
+      <nav class="topo__acoes" aria-label="Ajuda">
+        <a class="topo__link" href="#" id="link-ajuda">Precisa de ajuda?</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="pagina-login">
+    <section class="cartao-login" aria-labelledby="titulo-senha">
+      <a class="cartao-login__voltar" href="../login/" id="link-voltar">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+          <path d="M19 12H5m0 0 5-5m-5 5 5 5" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+        Voltar
+      </a>
+
+      <span class="selo-seguranca">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+          <path d="M12 2 4 5.5V11c0 5 3.4 9.3 8 10.5 4.6-1.2 8-5.5 8-10.5V5.5L12 2Z" fill="currentColor" opacity=".16"/>
+          <path d="M12 2 4 5.5V11c0 5 3.4 9.3 8 10.5 4.6-1.2 8-5.5 8-10.5V5.5L12 2Z" stroke="currentColor" stroke-width="1.6"/>
+          <path d="m8.5 11.5 2.4 2.4 4.6-4.8" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+        Conexão segura
+      </span>
+
+      <h1 id="titulo-senha">Seja bem-vindo de volta</h1>
+      <p class="cartao-login__subtitulo">
+        Identificamos seu cadastro. Agora digite sua senha de acesso.
+      </p>
+
+      <div class="documento-mostrado">
+        <div>
+          <span class="documento-mostrado__rotulo">CPF</span>
+          <strong id="cpf-formatado">—</strong>
+        </div>
+        <a href="../login/" id="link-trocar">Trocar CPF</a>
+      </div>
+
+      <form id="form-senha" novalidate>
+        <div class="campo" id="campo-senha">
+          <label for="senha">Senha</label>
+          <div class="campo__controle">
+            <input
+              id="senha"
+              name="senha"
+              type="password"
+              autocomplete="current-password"
+              placeholder="Digite sua senha"
+              aria-describedby="erro-senha ajuda-senha"
+              required
+            />
+            <span class="campo__sufixo">
+              <button
+                class="campo__acao"
+                type="button"
+                id="botao-mostrar"
+                aria-pressed="false"
+                aria-controls="senha"
+              >Mostrar</button>
+            </span>
+          </div>
+          <p class="campo__erro" id="erro-senha" role="alert">Informe a sua senha.</p>
+        </div>
+
+        <p class="ajuda" id="ajuda-senha">
+          A senha é enviada ao servidor local e usada uma única vez para autenticar na B3.
+        </p>
+
+        <button class="botao" type="submit" id="botao-entrar">
+          Entrar
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+            <path d="M5 12h13m0 0-5-5m5 5-5 5" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+        </button>
+      </form>
+
+      <div class="divisor">ou</div>
+
+      <p class="ajuda" style="margin:0; text-align:center;">
+        <a href="#" id="link-esqueci">Esqueci minha senha</a>
+      </p>
+
+      <footer class="rodape-login">
+        <p><strong>Autenticação real.</strong> O login é processado pelo Azure AD B2C da B3.</p>
+        <p>A senha não é gravada; ela é descartada assim que o token é obtido.</p>
+      </footer>
+    </section>
+  </main>
+
+  <script src="../assets/js/comum.js"></script>
+  <script src="../assets/js/login2.js"></script>
+</body>
+</html>
