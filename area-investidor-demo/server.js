@@ -1163,6 +1163,120 @@ function valorDoItem(item) {
   return 0;
 }
 
+function quantidadeDoItem(item) {
+  var candidatos = [
+    item.quantidade,
+    item.quantidadeTotal,
+    item.quantidadeDisponivel,
+    item.quantidadeCustodia,
+    item.quantidadeAtivo,
+    item.quantidadeCotas,
+    item.quantidadeCota,
+    item.quantidadeFormatada,
+    item.qtde,
+    item.qtd
+  ];
+
+  var i;
+  for (i = 0; i < candidatos.length; i++) {
+    if (typeof candidatos[i] === 'number' && isFinite(candidatos[i])) return candidatos[i];
+  }
+  for (i = 0; i < candidatos.length; i++) {
+    if (typeof candidatos[i] === 'string' && candidatos[i].trim()) {
+      var numero = numeroBR(candidatos[i]);
+      if (numero) return numero;
+    }
+  }
+  return 0;
+}
+
+function custoDoItem(item) {
+  var candidatos = [
+    item.valorCusto,
+    item.valorAplicado,
+    item.valorInvestido,
+    item.custoTotal,
+    item.valorTotalCusto,
+    item.valorCustoFormatado,
+    item.valorAplicadoFormatado
+  ];
+
+  var i;
+  for (i = 0; i < candidatos.length; i++) {
+    if (typeof candidatos[i] === 'number' && isFinite(candidatos[i])) return candidatos[i];
+  }
+  for (i = 0; i < candidatos.length; i++) {
+    if (typeof candidatos[i] === 'string' && candidatos[i].trim()) {
+      var numero = numeroBR(candidatos[i]);
+      if (numero) return numero;
+    }
+  }
+  return 0;
+}
+
+/* Preço médio pago por cota/ação. A B3 costuma devolver `precoMedio`; quando
+   não devolve, calculamos a partir do custo total dividido pela quantidade. */
+function precoMedioDoItem(item) {
+  var candidatos = [
+    item.precoMedio,
+    item.precoMedioAquisicao,
+    item.precoMedioCompra,
+    item.precoMedioFormatado,
+    item.custoMedio,
+    item.valorCustoMedio,
+    item.valorCustoMedioFormatado,
+    item.precoCompra
+  ];
+
+  var i;
+  for (i = 0; i < candidatos.length; i++) {
+    if (typeof candidatos[i] === 'number' && isFinite(candidatos[i])) return candidatos[i];
+  }
+  for (i = 0; i < candidatos.length; i++) {
+    if (typeof candidatos[i] === 'string' && candidatos[i].trim()) {
+      var numero = numeroBR(candidatos[i]);
+      if (numero) return numero;
+    }
+  }
+
+  var custo = custoDoItem(item);
+  var quantidade = quantidadeDoItem(item);
+  if (custo > 0 && quantidade > 0) return custo / quantidade;
+  return 0;
+}
+
+/* Preço atual por cota/ação. Sem cotação explícita, usa o valor da posição
+   dividido pela quantidade (que é o preço unitário atual). */
+function precoAtualDoItem(item) {
+  var candidatos = [
+    item.precoAtual,
+    item.cotacaoAtual,
+    item.precoAtualizado,
+    item.precoMercado,
+    item.precoUnitario,
+    item.cotacao,
+    item.cotacaoFormatada,
+    item.precoFormatado,
+    item.preco
+  ];
+
+  var i;
+  for (i = 0; i < candidatos.length; i++) {
+    if (typeof candidatos[i] === 'number' && isFinite(candidatos[i])) return candidatos[i];
+  }
+  for (i = 0; i < candidatos.length; i++) {
+    if (typeof candidatos[i] === 'string' && candidatos[i].trim()) {
+      var numero = numeroBR(candidatos[i]);
+      if (numero) return numero;
+    }
+  }
+
+  var valor = valorDoItem(item);
+  var quantidade = quantidadeDoItem(item);
+  if (valor > 0 && quantidade > 0) return valor / quantidade;
+  return 0;
+}
+
 function percentualDoItem(item) {
   var candidatos = [
     item.porcentagemCarteira,
@@ -1368,6 +1482,14 @@ function especieDoAtivo(ativo) {
 }
 
 function enriquecerAtivos(ativos) {
+  var tiposComPreco = {
+    'Ações': true,
+    'FIIs': true,
+    'ETFs': true,
+    'BDRs': true,
+    'Cripto': true
+  };
+
   (ativos || []).forEach(function (ativo) {
     var tipo = tipoMacroDoAtivo(ativo);
     ativo.tipoAtivo = tipo;
@@ -1376,6 +1498,16 @@ function enriquecerAtivos(ativos) {
     if (tipo === 'Ações') {
       ativo.setor = setorDoAtivo(ativo);
       ativo.especie = especieDoAtivo(ativo);
+    }
+
+    if (tiposComPreco[tipo]) {
+      if (!ativo.quantidade) ativo.quantidade = quantidadeDoItem(ativo);
+      if (!ativo.precoAtual) ativo.precoAtual = precoAtualDoItem(ativo);
+      if (!ativo.precoMedio) ativo.precoMedio = precoMedioDoItem(ativo);
+    } else {
+      /* Renda fixa, fundos e previdência não têm preço por cota. */
+      ativo.precoAtual = 0;
+      ativo.precoMedio = 0;
     }
   });
   return ativos;
@@ -1418,6 +1550,7 @@ function normalizarItens(itens) {
         nome: item.nome || item.nomeProduto || item.nomeProdutoExibicao || 'Sem nome',
         valor: valor,
         percentual: percentual,
+        quantidade: quantidadeDoItem(item),
         quantidadeAtivos:
           Number(
             item.totalAtivos != null
@@ -1493,6 +1626,9 @@ async function carregarAtivosDetalhados(produtos, token) {
         instituicao: item.instituicao || item.nomeInstituicao || '—',
         valor: valorDoItem(item),
         percentual: 0,
+        quantidade: quantidadeDoItem(item),
+        precoMedio: precoMedioDoItem(item),
+        precoAtual: precoAtualDoItem(item),
         tipoInformado:
           item.tipo ||
           item.tipoAtivo ||

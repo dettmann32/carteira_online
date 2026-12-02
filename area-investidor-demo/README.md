@@ -136,6 +136,7 @@ Todos com `Authorization: Bearer <token>` e `cache-guid` aleatório.
 - Gráficos de pizza (rosca) em **SVG puro**, sem bibliotecas: macro alocação (Renda Fixa, Ações, BDRs, ETFs, FIIs, Cripto), por ativo, por instituição, todos os FIIs e todas as ações (cada ativo pelo nome).
 - A classificação macro separa **Renda Fixa** (CDB, LCI, Tesouro etc.), **Ações**, **BDRs**, **ETFs**, **FIIs** e **Cripto** (incluindo ETFs de cripto como HASH11/QBTC11). Fundos e Previdência, quando presentes, aparecem como **Outros**. Se a API não informar setor/segmento, o código e o nome do ativo completam a classificação.
 - Interação nas fatias e na legenda, com detalhe no centro do gráfico.
+- Tabela de ativos com nome/código, classe, instituição, **quantidade de cotas/ações**, **preço médio pago por cota/ação**, **preço atual por cota/ação**, percentual da carteira e valor.
 - Botão **Ocultar valores** (mascarar valores monetários).
 - Busca por ativo/classe/instituição, filtro por classe e contador de resultados.
 - Exportação da tabela filtrada em CSV (separador `;`, compatível com Excel pt-BR).

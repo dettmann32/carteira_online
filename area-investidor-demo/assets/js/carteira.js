@@ -373,14 +373,32 @@
     el.corpo.innerHTML = filtrados
       .map(function (ativo) {
         var percentual = Number(ativo.percentual || 0);
+        var quantidade = Number(ativo.quantidade || 0);
+        var precoMedio = Number(ativo.precoMedio || 0);
+        var precoAtual = Number(ativo.precoAtual || 0);
         var codigo = String(ativo.codigo || '');
         var codigoCurto = codigo && codigo.length <= 18 ? codigo : '';
+        console.log(ativo.classe);
 
+        
         return (
           '<tr>' +
           '<td>' +
           '<div class="ativo-celula">' +
+          '<a href="' + escapar(  (() =>{
+            const urlBase = 'https://investidor10.com.br/';
+            if (ativo.classe === 'FII') {
+              return urlBase + 'fiis/' + ativo.nome;
+            }else if (ativo.classe === 'Ações') {
+              return urlBase + 'acoes/' + ativo.nome;
+            }else if (ativo.classe === 'ETF') {
+              return urlBase + 'etfs/' + ativo.nome;
+            }else if (ativo.classe === 'BDR') {
+              return urlBase + 'bdr/' + ativo.nome;
+            }
+          })() || '#') + '" target="_blank">' +
           '<span class="ativo-celula__codigo">' + escapar(ativo.nome) + '</span>' +
+          '</a>' +
           (codigoCurto
             ? '<span><span class="ativo-celula__nome">' + escapar(codigoCurto) + '</span></span>'
             : '') +
@@ -388,6 +406,11 @@
           '</td>' +
           '<td><span class="tag">' + escapar(ativo.tipoAtivo || ativo.classe || '—') + '</span></td>' +
           '<td>' + escapar(ativo.instituicao || '—') + '</td>' +
+          '<td class="num">' +
+          (quantidade > 0 ? B3.formatarNumero(quantidade) : '—') +
+          '</td>' +
+          '<td class="num">' + (precoMedio > 0 ? moeda(precoMedio) : '—') + '</td>' +
+          '<td class="num">' + (precoAtual > 0 ? moeda(precoAtual) : '—') + '</td>' +
           '<td class="num">' + B3.formatarPercentual(percentual) + '</td>' +
           '<td class="num"><strong>' + moeda(ativo.valor) + '</strong></td>' +
           '</tr>'
@@ -509,7 +532,17 @@
     }
 
     var linhas = [
-      ['Ativo', 'Código', 'Classe', 'Instituição', 'Percentual da carteira (%)', 'Valor (R$)']
+      [
+        'Ativo',
+        'Código',
+        'Classe',
+        'Instituição',
+        'Quantidade',
+        'Preço médio (R$)',
+        'Preço atual (R$)',
+        'Percentual da carteira (%)',
+        'Valor (R$)'
+      ]
     ];
 
     filtrados.forEach(function (ativo) {
@@ -518,6 +551,9 @@
         ativo.codigo,
         ativo.tipoAtivo || ativo.classe,
         ativo.instituicao,
+        String(Number(ativo.quantidade || 0)).replace('.', ','),
+        ativo.precoMedio ? String(ativo.precoMedio).replace('.', ',') : '',
+        ativo.precoAtual ? String(ativo.precoAtual).replace('.', ',') : '',
         String(Number(ativo.percentual || 0).toFixed(2)).replace('.', ','),
         String(ativo.valor).replace('.', ',')
       ]);

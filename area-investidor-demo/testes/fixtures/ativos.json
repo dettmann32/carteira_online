@@ -9,6 +9,7 @@
       "instituicao": "B3 Corretora",
       "quantidade": 3200,
       "preco": 38.42,
+      "precoMedio": 31.2,
       "valor": 122944,
       "variacao": 1.82,
       "percentual": 8.25
@@ -21,6 +22,7 @@
       "instituicao": "B3 Corretora",
       "quantidade": 4800,
       "preco": 31.85,
+      "precoMedio": 27.4,
       "valor": 152880,
       "variacao": 0.95,
       "percentual": 10.26
@@ -33,6 +35,7 @@
       "instituicao": "B3 Corretora",
       "quantidade": 1500,
       "preco": 61.2,
+      "precoMedio": 68.1,
       "valor": 91800,
       "variacao": -1.24,
       "percentual": 6.16
@@ -45,6 +48,7 @@
       "instituicao": "B3 Corretora",
       "quantidade": 1800,
       "preco": 27.4,
+      "precoMedio": 24.8,
       "valor": 49320,
       "variacao": 0.64,
       "percentual": 3.31
@@ -57,6 +61,7 @@
       "instituicao": "B3 Corretora",
       "quantidade": 1000,
       "preco": 52.3,
+      "precoMedio": 47.9,
       "valor": 52300,
       "variacao": 2.11,
       "percentual": 3.51
@@ -69,6 +74,7 @@
       "instituicao": "B3 Corretora",
       "quantidade": 400,
       "preco": 358.34,
+      "precoMedio": 312.5,
       "valor": 143336,
       "variacao": 0.38,
       "percentual": 9.62
@@ -141,6 +147,7 @@
       "instituicao": "B3 Corretora",
       "quantidade": 300,
       "preco": 160.0,
+      "precoMedio": 151.3,
       "valor": 48000,
       "variacao": 0.72,
       "percentual": 3.22
@@ -153,6 +160,7 @@
       "instituicao": "B3 Corretora",
       "quantidade": 3250,
       "preco": 10.0,
+      "precoMedio": 9.72,
       "valor": 32500,
       "variacao": 0.18,
       "percentual": 2.18
@@ -165,6 +173,7 @@
       "instituicao": "B3 Corretora",
       "quantidade": 250,
       "preco": 111.2,
+      "precoMedio": 118.4,
       "valor": 27800,
       "variacao": -0.35,
       "percentual": 1.87
@@ -177,6 +186,7 @@
       "instituicao": "B3 Corretora",
       "quantidade": 100,
       "preco": 217.0,
+      "precoMedio": 205.6,
       "valor": 21700,
       "variacao": 0.44,
       "percentual": 1.46
@@ -189,6 +199,7 @@
       "instituicao": "B3 Corretora",
       "quantidade": 2000,
       "preco": 17.5,
+      "precoMedio": 15.1,
       "valor": 35000.0,
       "variacao": 1.1,
       "percentual": 2.35
@@ -201,6 +212,7 @@
       "instituicao": "B3 Corretora",
       "quantidade": 500,
       "preco": 80.0,
+      "precoMedio": 92.3,
       "valor": 40000.0,
       "variacao": 2.45,
       "percentual": 2.69
