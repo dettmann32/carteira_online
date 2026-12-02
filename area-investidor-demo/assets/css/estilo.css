@@ -843,7 +843,6 @@ button { cursor: pointer; }
 @media (max-width: 980px) {
   .grade-resumo { grid-template-columns: 1fr 1fr; }
   .grade-graficos { grid-template-columns: 1fr 1fr; }
-  .cartao-grafico:last-child { grid-column: 1 / -1; }
   .app-topo__nav { display: none; }
 }
 
@@ -852,7 +851,6 @@ button { cursor: pointer; }
   .cartao-login { padding: 28px 22px 24px; border-radius: 16px; }
   .cartao-login h1 { font-size: 23px; }
   .grade-resumo, .grade-graficos { grid-template-columns: 1fr; }
-  .cartao-grafico:last-child { grid-column: auto; }
   .cabecalho-pagina h1 { font-size: 23px; }
   .cartao-resumo__valor { font-size: 23px; }
   .usuario__info { display: none; }

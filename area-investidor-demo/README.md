@@ -133,7 +133,8 @@ Todos com `Authorization: Bearer <token>` e `cache-guid` aleatório.
 ## Recursos da carteira
 
 - Cards de patrimônio total, variação, proventos/insights e quantidade de ativos.
-- Gráficos de pizza (rosca) em **SVG puro**, sem bibliotecas: por classe, por ativo e por instituição.
+- Gráficos de pizza (rosca) em **SVG puro**, sem bibliotecas: macro alocação (Renda Fixa, Ações, BDRs, ETFs, FIIs, Cripto), por ativo, por instituição, todos os FIIs e todas as ações (cada ativo pelo nome).
+- A classificação macro separa **Renda Fixa** (CDB, LCI, Tesouro etc.), **Ações**, **BDRs**, **ETFs**, **FIIs** e **Cripto** (incluindo ETFs de cripto como HASH11/QBTC11). Fundos e Previdência, quando presentes, aparecem como **Outros**. Se a API não informar setor/segmento, o código e o nome do ativo completam a classificação.
 - Interação nas fatias e na legenda, com detalhe no centro do gráfico.
 - Botão **Ocultar valores** (mascarar valores monetários).
 - Busca por ativo/classe/instituição, filtro por classe e contador de resultados.

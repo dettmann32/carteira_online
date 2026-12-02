@@ -46,9 +46,13 @@
     valorProventos: document.getElementById('valor-proventos'),
     valorAtivos: document.getElementById('valor-ativos'),
     notaAtivos: document.getElementById('nota-ativos'),
-    graficoClasse: document.getElementById('grafico-classe'),
     graficoAtivo: document.getElementById('grafico-ativo'),
     graficoInstituicao: document.getElementById('grafico-instituicao'),
+    graficoMacro: document.getElementById('grafico-macro'),
+    graficoFii: document.getElementById('grafico-fii'),
+    graficoAcao: document.getElementById('grafico-acao'),
+    subtituloFiis: document.getElementById('subtitulo-fiis'),
+    subtituloAcoes: document.getElementById('subtitulo-acoes'),
     busca: document.getElementById('busca-ativo'),
     filtroClasse: document.getElementById('filtro-classe'),
     contagem: document.getElementById('contagem-ativos'),
@@ -99,6 +103,22 @@
       })
       .sort(function (a, b) {
         return b.valor - a.valor;
+      });
+  }
+
+  /* Um item por ativo (sem agrupar), usado nos gráficos de FIIs e Ações:
+     todos os FIIs e todas as ações aparecem pelo nome do ativo. */
+  function dadosIndividuais(ativos) {
+    return ativos
+      .slice()
+      .sort(function (a, b) {
+        return b.valor - a.valor;
+      })
+      .map(function (ativo) {
+        return {
+          nome: ativo.nome || ativo.codigo || 'Ativo',
+          valor: ativo.valor
+        };
       });
   }
 
@@ -173,8 +193,10 @@
     var positiva =
       resumo.variacaoPositiva != null ? !!resumo.variacaoPositiva : variacao >= 0;
     var data = resumo.dataAtualizacao || '—';
-    var classes =
-      (carteira.distribuicao && carteira.distribuicao.classe) || agrupar(ativos, 'classe');
+    var classes = agrupar(ativos, 'tipoAtivo');
+    if (!classes.length || (classes.length === 1 && classes[0].nome === 'Não informado')) {
+      classes = agrupar(ativos, 'classe');
+    }
     var quantidadeAtivos = Number(resumo.quantidadeAtivos || ativos.length);
 
     el.valorTotal.textContent = estado.esconderValores
@@ -223,15 +245,36 @@
   function renderizarGraficos() {
     var carteira = estado.carteira || {};
     var distribuicao = carteira.distribuicao || {};
-    var classes = distribuicao.classe || agrupar(estado.ativos, 'classe');
     var instituicoes = distribuicao.instituicao || agrupar(estado.ativos, 'instituicao');
 
     if (!instituicoes.length) instituicoes = agrupar(estado.ativos, 'instituicao');
 
-    B3.criarGraficoPizza(el.graficoClasse, classes, {
-      rotuloCentro: 'Patrimônio',
-      mascarar: estado.esconderValores
+    var macro = agrupar(estado.ativos, 'tipoAtivo');
+    if (macro.length === 1 && macro[0].nome === 'Não informado') {
+      macro = agrupar(estado.ativos, 'classe');
+    }
+
+    var fiis = estado.ativos.filter(function (ativo) {
+      return ativo.tipoAtivo === 'FIIs';
     });
+    var acoes = estado.ativos.filter(function (ativo) {
+      return ativo.tipoAtivo === 'Ações';
+    });
+
+    var dadosFiis = dadosIndividuais(fiis);
+    var dadosAcoes = dadosIndividuais(acoes);
+
+    if (el.subtituloFiis) {
+      el.subtituloFiis.textContent = fiis.length
+        ? 'Todos os FIIs da carteira'
+        : 'Nenhum FII na carteira';
+    }
+
+    if (el.subtituloAcoes) {
+      el.subtituloAcoes.textContent = acoes.length
+        ? 'Todas as ações da carteira'
+        : 'Nenhuma ação na carteira';
+    }
 
     B3.criarGraficoPizza(el.graficoAtivo, dadosPorAtivo(estado.ativos), {
       rotuloCentro: 'Em ativos',
@@ -242,6 +285,24 @@
       rotuloCentro: 'Custódia',
       mascarar: estado.esconderValores
     });
+
+    B3.criarGraficoPizza(el.graficoMacro, macro, {
+      rotuloCentro: 'Tipo de ativo',
+      mascarar: estado.esconderValores,
+      mensagemVazio: 'Sem ativos para classificar.'
+    });
+
+    B3.criarGraficoPizza(el.graficoFii, dadosFiis, {
+      rotuloCentro: 'FIIs',
+      mascarar: estado.esconderValores,
+      mensagemVazio: 'Nenhum FII na carteira.'
+    });
+
+    B3.criarGraficoPizza(el.graficoAcao, dadosAcoes, {
+      rotuloCentro: 'Ações',
+      mascarar: estado.esconderValores,
+      mensagemVazio: 'Nenhuma ação na carteira.'
+    });
   }
 
   /* ----------------------------------------------------------------- tabela */
@@ -250,10 +311,19 @@
     var termo = estado.busca.trim().toLowerCase();
 
     return estado.ativos.filter(function (ativo) {
-      if (estado.classe && ativo.classe !== estado.classe) return false;
+      if (estado.classe && ativo.tipoAtivo !== estado.classe) return false;
       if (!termo) return true;
 
-      return [ativo.codigo, ativo.nome, ativo.classe, ativo.instituicao]
+      return [
+        ativo.codigo,
+        ativo.nome,
+        ativo.tipoAtivo,
+        ativo.classe,
+        ativo.instituicao,
+        ativo.setor,
+        ativo.segmento,
+        ativo.especie
+      ]
         .join(' ')
         .toLowerCase()
         .indexOf(termo) !== -1;
@@ -263,7 +333,21 @@
   function preencherFiltroClasses() {
     var classes = [];
     estado.ativos.forEach(function (ativo) {
-      if (ativo.classe && classes.indexOf(ativo.classe) === -1) classes.push(ativo.classe);
+      var tipo = ativo.tipoAtivo || ativo.classe;
+      if (tipo && classes.indexOf(tipo) === -1) classes.push(tipo);
+    });
+
+    var prioridade = {
+      'Renda Fixa': 1,
+      'Ações': 2,
+      'BDRs': 3,
+      'ETFs': 4,
+      'FIIs': 5,
+      'Cripto': 6,
+      'Outros': 7
+    };
+    classes.sort(function (a, b) {
+      return (prioridade[a] || 99) - (prioridade[b] || 99);
     });
 
     var atual = el.filtroClasse.value;
@@ -302,7 +386,7 @@
             : '') +
           '</div>' +
           '</td>' +
-          '<td><span class="tag">' + escapar(ativo.classe || '—') + '</span></td>' +
+          '<td><span class="tag">' + escapar(ativo.tipoAtivo || ativo.classe || '—') + '</span></td>' +
           '<td>' + escapar(ativo.instituicao || '—') + '</td>' +
           '<td class="num">' + B3.formatarPercentual(percentual) + '</td>' +
           '<td class="num"><strong>' + moeda(ativo.valor) + '</strong></td>' +
@@ -432,7 +516,7 @@
       linhas.push([
         ativo.nome,
         ativo.codigo,
-        ativo.classe,
+        ativo.tipoAtivo || ativo.classe,
         ativo.instituicao,
         String(Number(ativo.percentual || 0).toFixed(2)).replace('.', ','),
         String(ativo.valor).replace('.', ',')

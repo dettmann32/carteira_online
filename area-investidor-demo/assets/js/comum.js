@@ -215,7 +215,10 @@
     container.innerHTML = '';
 
     if (!itens.length) {
-      container.innerHTML = '<p class="estado-vazio">Sem dados para exibir.</p>';
+      container.innerHTML =
+        '<p class="estado-vazio">' +
+        (opcoes.mensagemVazio || 'Sem dados para exibir.') +
+        '</p>';
       return;
     }
 

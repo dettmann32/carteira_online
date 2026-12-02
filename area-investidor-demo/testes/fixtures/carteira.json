@@ -5,12 +5,12 @@
     "tipo": "Pessoa Física"
   },
   "resumo": {
-    "valorTotal": 1284630.4,
+    "valorTotal": 1489630.4,
     "valorVariacao": 18432.55,
     "porcentagemVariacao": 1.46,
     "variacaoPositiva": true,
     "valorProventos": 24310.18,
-    "quantidadeAtivos": 11,
+    "quantidadeAtivos": 17,
     "quantidadeProdutos": 5,
     "dataAtualizacao": "01/12/2026 18:00"
   },
@@ -18,7 +18,7 @@
     "classe": [
       {
         "nome": "Renda Variável",
-        "valor": 612580
+        "valor": 817580.0
       },
       {
         "nome": "Renda Fixa",
@@ -26,7 +26,7 @@
       },
       {
         "nome": "Fundos",
-        "valor": 124300
+        "valor": 124300.0
       },
       {
         "nome": "Tesouro Direto",
@@ -34,13 +34,13 @@
       },
       {
         "nome": "Previdência",
-        "valor": 29420
+        "valor": 29420.0
       }
     ],
     "instituicao": [
       {
         "nome": "B3 Corretora",
-        "valor": 612580
+        "valor": 817580.0
       },
       {
         "nome": "B3 DTVM",
@@ -48,7 +48,7 @@
       },
       {
         "nome": "B3 Asset",
-        "valor": 153720
+        "valor": 153720.0
       }
     ]
   },
@@ -56,36 +56,36 @@
     {
       "nomeProduto": "Renda Variável",
       "idProduto": "1",
-      "valorTotalProduto": "R$ 612.580,00",
-      "porcentualProduto": 47.68,
-      "quantidadeAtivos": 6
+      "valorTotalProduto": "R$ 817.580,00",
+      "porcentualProduto": 54.88,
+      "quantidadeAtivos": 12
     },
     {
       "nomeProduto": "Renda Fixa",
       "idProduto": "2",
       "valorTotalProduto": "R$ 431.920,15",
-      "porcentualProduto": 33.62,
+      "porcentualProduto": 29.0,
       "quantidadeAtivos": 2
     },
     {
       "nomeProduto": "Fundos",
       "idProduto": "3",
       "valorTotalProduto": "R$ 124.300,00",
-      "porcentualProduto": 9.68,
+      "porcentualProduto": 8.34,
       "quantidadeAtivos": 1
     },
     {
       "nomeProduto": "Tesouro Direto",
       "idProduto": "4",
       "valorTotalProduto": "R$ 86.410,25",
-      "porcentualProduto": 6.73,
+      "porcentualProduto": 5.8,
       "quantidadeAtivos": 1
     },
     {
       "nomeProduto": "Previdência",
       "idProduto": "5",
       "valorTotalProduto": "R$ 29.420,00",
-      "porcentualProduto": 2.29,
+      "porcentualProduto": 1.97,
       "quantidadeAtivos": 1
     }
   ],
