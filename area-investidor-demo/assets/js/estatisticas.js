@@ -1,0 +1,320 @@
+/* ==========================================================================
+   Estatísticas de mercado — consultas pelo backend local
+   ========================================================================== */
+(() => {
+  'use strict';
+
+  const $ = (id) => document.getElementById(id);
+  const BRL = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
+  const PCT = new Intl.NumberFormat('pt-BR', { style: 'percent', maximumFractionDigits: 2 });
+  const CORES = {
+    BOVA11: '#155eef', CDI: '#12a36b', IVVB11: '#8b5cf6',
+    IFIX: '#e39a22', OURO: '#b58a22', PRATA: '#8392a5'
+  };
+  const ATIVOS = [
+    { id: 'BOVA11', nome: 'BOVA11', tipo: 'yahoo', ticker: 'BOVA11.SA' },
+    { id: 'CDI', nome: 'CDI', tipo: 'cdi' },
+    { id: 'IVVB11', nome: 'IVVB11', tipo: 'yahoo', ticker: 'IVVB11.SA' },
+    { id: 'IFIX', nome: 'IFIX', tipo: 'yahoo', ticker: '^IFIX' },
+    { id: 'OURO', nome: 'Ouro', tipo: 'metal', ticker: 'GC=F' },
+    { id: 'PRATA', nome: 'Prata', tipo: 'metal', ticker: 'SI=F' }
+  ];
+
+  let chartPrincipal;
+  let chartsMini = {};
+  let ultimaAtualizacao = null;
+
+  const dataISO = (date) => date.toISOString().slice(0, 10);
+  const hoje = new Date();
+  const dataDefault = new Date(hoje);
+  dataDefault.setFullYear(dataDefault.getFullYear() - 5);
+  $('dataInicial').value = dataISO(dataDefault);
+
+  function mostrarAviso(mensagem, erro = false) {
+    const aviso = $('avisoDados');
+    aviso.classList.add('aviso-api--visivel');
+    aviso.innerHTML = `<span>${erro ? '⚠' : 'ⓘ'}</span><span>${mensagem}</span>`;
+  }
+
+  async function respostaJson(url, descricao) {
+    const response = await fetch(url);
+    const json = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      throw new Error(json.mensagem || `${descricao}: HTTP ${response.status}`);
+    }
+    return json;
+  }
+
+  async function yahooChart(ticker, range = '5y', interval = '1d') {
+    const params = new URLSearchParams({ ticker, range, interval });
+    const json = await respostaJson(`/api/mercado/yahoo?${params}`, `Yahoo Finance (${ticker})`);
+    const result = json.chart && json.chart.result && json.chart.result[0];
+    if (!result) throw new Error(`Sem série histórica para ${ticker}`);
+    const timestamps = result.timestamp || [];
+    const quote = result.indicators.quote[0];
+    const adj = result.indicators.adjclose && result.indicators.adjclose[0].adjclose;
+    return timestamps.map((time, i) => ({
+      date: new Date(time * 1000).toISOString().slice(0, 10),
+      value: (adj && adj[i] != null) ? adj[i] : quote.close[i]
+    })).filter(p => Number.isFinite(p.value) && p.value > 0);
+  }
+
+  async function buscarCDI(inicio, fim) {
+    const inicioBR = inicio.split('-').reverse().join('/');
+    const fimBR = fim.split('-').reverse().join('/');
+    const params = new URLSearchParams({ dataInicial: inicioBR, dataFinal: fimBR });
+    const dados = await respostaJson(`/api/mercado/cdi?${params}`, 'Banco Central (CDI)');
+    return dados.map(item => ({
+      date: item.data.split('/').reverse().join('-'),
+      value: Number(String(item.valor).replace(',', '.'))
+    })).filter(p => Number.isFinite(p.value) && p.value >= 0);
+  }
+
+  function combinarMetalComDolar(metal, dolar) {
+    const cambioPorData = new Map(dolar.map(p => [p.date, p.value]));
+    let ultimoCambio = null;
+    return metal.map(p => {
+      if (cambioPorData.has(p.date)) ultimoCambio = cambioPorData.get(p.date);
+      return ultimoCambio ? { date: p.date, value: p.value * ultimoCambio } : null;
+    }).filter(Boolean);
+  }
+
+  function filtrarDesde(serie, dataInicio) {
+    return serie.filter(p => p.date >= dataInicio);
+  }
+
+  function normalizar(serie, valorInicial, dataInicio) {
+    if (!serie.length) return [];
+
+    const base = serie[0].value;
+    if (!base) return [];
+
+    const pontos = serie.map(p => ({
+      x: new Date(`${p.date}T12:00:00Z`).getTime(),
+      y: valorInicial * (p.value / base)
+    }));
+
+    // Garante que todas as linhas comecem no mesmo ponto horizontal.
+    // Algumas fontes não têm cotação exatamente na data selecionada.
+    const xInicio = new Date(`${dataInicio}T12:00:00Z`).getTime();
+    if (pontos.length && pontos[0].x > xInicio) {
+      pontos.unshift({ x: xInicio, y: valorInicial });
+    }
+
+    return pontos;
+  }
+
+  function valorFinal(serie) {
+    return serie.length ? serie[serie.length - 1].y : null;
+  }
+
+  function criarGraficoPrincipal(datasets) {
+    const ctx = $('comparacao');
+    if (chartPrincipal) chartPrincipal.destroy();
+    chartPrincipal = new Chart(ctx, {
+      type: 'line',
+      data: { datasets },
+      options: {
+        responsive: true, maintainAspectRatio: false, interaction: { mode: 'nearest', intersect: false, axis: 'x' },
+        elements: { point: { radius: 0, hitRadius: 8 }, line: { borderWidth: 2, tension: .16 } },
+        plugins: {
+          legend: { display: false },
+          tooltip: {
+            callbacks: {
+              title(items) {
+                return items.length
+                  ? new Date(items[0].parsed.x).toLocaleDateString('pt-BR')
+                  : '';
+              },
+              label(item) { return `${item.dataset.label}: ${BRL.format(item.parsed.y)}`; }
+            }
+          }
+        },
+        scales: {
+          x: {
+            type: 'linear',
+            ticks: {
+              maxTicksLimit: 8,
+              maxRotation: 0,
+              callback(value) {
+                return new Date(Number(value)).toLocaleDateString('pt-BR', {
+                  month: '2-digit',
+                  year: 'numeric'
+                });
+              }
+            },
+            grid: { display: false }
+          },
+          y: {
+            ticks: { callback: v => BRL.format(v) },
+            grid: { color: 'rgba(120,140,165,.14)' }
+          }
+        }
+      }
+    });
+    renderizarLegenda(datasets);
+  }
+
+  function renderizarLegenda(datasets) {
+    $('legendaAtivos').innerHTML = datasets.map(ds => `
+      <label class="legenda-ativo">
+        <input type="checkbox" checked data-ativo="${ds.label}">
+        <span class="legenda-ativo__cor" style="background:${ds.borderColor}"></span>
+        <span>${ds.label}</span>
+      </label>`).join('');
+    $('legendaAtivos').querySelectorAll('input').forEach(input => {
+      input.addEventListener('change', () => {
+        const index = chartPrincipal.data.datasets.findIndex(ds => ds.label === input.dataset.ativo);
+        chartPrincipal.setDatasetVisibility(index, input.checked);
+        chartPrincipal.update();
+      });
+    });
+  }
+
+  function renderizarTabela(resultados, valorInicial) {
+    const tbody = $('tabelaResultados');
+    tbody.innerHTML = resultados.map(item => {
+      const variacao = item.valor / valorInicial - 1;
+      const diferenca = item.valor - valorInicial;
+      const classe = variacao >= 0 ? 'variacao-mini--alta' : 'variacao-mini--baixa';
+      return `<tr>
+        <td><div class="ativo-celula"><span class="ativo-celula__codigo">${item.id}</span><span class="ativo-celula__nome">${item.nome}</span></div></td>
+        <td class="num">${BRL.format(item.valor)}</td>
+        <td class="num"><span class="variacao-mini ${classe}">${PCT.format(variacao)}</span></td>
+        <td class="num"><span class="variacao-mini ${classe}">${diferenca >= 0 ? '+' : ''}${BRL.format(diferenca)}</span></td>
+      </tr>`;
+    }).join('');
+    $('resultadoPeriodo').textContent = `${resultados.length} ativos com dados disponíveis`;
+  }
+
+  async function carregarComparacao() {
+    const valorInicial = Number($('valorInicial').value);
+    if (!Number.isFinite(valorInicial) || valorInicial <= 0) {
+      mostrarAviso('Informe um valor inicial maior que zero.', true); return;
+    }
+    const inicio = $('dataInicial').value || dataISO(dataDefault);
+    const fim = dataISO(hoje);
+    const periodo = $('periodo').value;
+    $('resumoPeriodo').textContent = `Desde ${new Date(`${inicio}T12:00:00`).toLocaleDateString('pt-BR')}`;
+    mostrarAviso('Atualizando as séries históricas…');
+    $('atualizarGrafico').disabled = true;
+
+    try {
+      const range = periodo === 'max' ? 'max' : periodo;
+      const inicioRange = new Date(hoje);
+      if (range !== 'max') inicioRange.setFullYear(inicioRange.getFullYear() - Number(range.replace('y', '')));
+      const dataConsulta = inicio > dataISO(inicioRange) ? inicio : dataISO(inicioRange);
+      const resultadosBusca = await Promise.allSettled([
+        yahooChart('USDBRL=X', range),
+        ...ATIVOS.map(a => a.tipo === 'cdi'
+          ? buscarCDI(dataConsulta, fim)
+          : yahooChart(a.ticker, range))
+      ]);
+
+      const dolar = resultadosBusca[0].status === 'fulfilled'
+        ? resultadosBusca[0].value
+        : [];
+
+      const respostas = resultadosBusca.slice(1).map((r, i) => {
+        if (r.status === 'fulfilled') return r.value;
+
+        console.warn(`Falha ao carregar ${ATIVOS[i].nome}:`, r.reason);
+        return [];
+      });
+
+      const datasets = [];
+      const resultados = [];
+      for (let i = 0; i < ATIVOS.length; i++) {
+        const ativo = ATIVOS[i];
+        let serie = respostas[i];
+        if (ativo.tipo === 'metal') serie = combinarMetalComDolar(serie, dolar);
+        serie = filtrarDesde(serie, dataConsulta);
+        if (serie.length < 2) continue;
+
+        if (ativo.tipo === 'cdi') {
+          let acumulado = 1;
+          serie = serie.map(p => {
+            acumulado *= 1 + (p.value / 100);
+            return { date: p.date, value: acumulado };
+          });
+        }
+        const pontos = normalizar(serie, valorInicial, dataConsulta);
+        if (pontos.length < 2) continue;
+        datasets.push({
+          label: ativo.nome, data: pontos, borderColor: CORES[ativo.id],
+          backgroundColor: CORES[ativo.id], fill: false, parsing: { xAxisKey: 'x', yAxisKey: 'y' }
+        });
+        resultados.push({ id: ativo.id, nome: ativo.nome, valor: valorFinal(pontos) });
+      }
+
+      if (!datasets.length) throw new Error('Nenhuma série histórica foi retornada para o período selecionado.');
+      criarGraficoPrincipal(datasets);
+      renderizarTabela(resultados, valorInicial);
+      $('avisoDados').classList.remove('aviso-api--visivel');
+      $('resultadoPeriodo').textContent = `${resultados.length} ativos · ${dataConsulta} a ${fim}`;
+      ultimaAtualizacao = new Date();
+      $('atualizadoEm').textContent = `Atualizado às ${ultimaAtualizacao.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}`;
+      $('atualizadoEm').previousElementSibling?.classList.add('ok');
+    } catch (error) {
+      console.error(error);
+      mostrarAviso(`Não foi possível carregar os dados: ${error.message}`, true);
+    } finally {
+      $('atualizarGrafico').disabled = false;
+    }
+  }
+
+  function criarMiniGrafico(canvasId, serie, cor) {
+    const canvas = $(canvasId);
+    if (chartsMini[canvasId]) chartsMini[canvasId].destroy();
+    chartsMini[canvasId] = new Chart(canvas, {
+      type: 'line',
+      data: { labels: serie.map(p => p.date), datasets: [{ data: serie.map(p => p.value), borderColor: cor, borderWidth: 2, pointRadius: 0, tension: .25, fill: false }] },
+      options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false }, tooltip: { enabled: false } }, scales: { x: { display: false }, y: { display: false } } }
+    });
+  }
+
+  function preencherIndicador(id, atual, variacao) {
+    $(id + 'Valor').textContent = BRL.format(atual);
+    const el = $(id + 'Variacao');
+    el.textContent = `${variacao >= 0 ? '▲' : '▼'} ${PCT.format(Math.abs(variacao))} em 5 meses`;
+    el.classList.toggle('alta', variacao >= 0);
+    el.classList.toggle('baixa', variacao < 0);
+  }
+
+  async function carregarDestaques() {
+    try {
+      const [dolar, btc] = await Promise.all([
+        yahooChart('USDBRL=X', '5mo', '1d'),
+        yahooChart('BTC-BRL', '5mo', '1d').catch(() => yahooChart('BTC-USD', '5mo', '1d').then(async usd => {
+          const fx = await yahooChart('USDBRL=X', '5mo', '1d');
+          return combinarMetalComDolar(usd, fx);
+        }))
+      ]);
+      if (dolar.length > 1) {
+        criarMiniGrafico('dolarMini', dolar, '#155eef');
+        preencherIndicador('dolar', dolar.at(-1).value, dolar.at(-1).value / dolar[0].value - 1);
+      }
+      if (btc.length > 1) {
+        criarMiniGrafico('btcMini', btc, '#e39a22');
+        preencherIndicador('btc', btc.at(-1).value, btc.at(-1).value / btc[0].value - 1);
+      }
+    } catch (error) {
+      console.warn('Falha ao carregar cards de mercado:', error);
+      $('dolarVariacao').textContent = 'Cotação indisponível';
+      $('btcVariacao').textContent = 'Cotação indisponível';
+    }
+  }
+
+  $('periodo').addEventListener('change', () => {
+    const anos = $('periodo').value;
+    if (anos !== 'max') {
+      const d = new Date();
+      d.setFullYear(d.getFullYear() - Number(anos.replace('y', '')));
+      $('dataInicial').value = dataISO(d);
+    }
+  });
+  $('atualizarGrafico').addEventListener('click', carregarComparacao);
+
+  carregarDestaques();
+  carregarComparacao();
+})();

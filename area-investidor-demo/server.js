@@ -81,7 +81,8 @@ var ROTAS = {
   '/login2': 'login2/index.html',
   '/login2/': 'login2/index.html',
   '/minha-carteira/visao-geral/produto': 'minha-carteira/visao-geral/produto/index.html',
-  '/minha-carteira/visao-geral/produto/': 'minha-carteira/visao-geral/produto/index.html'
+  '/minha-carteira/visao-geral/produto/': 'minha-carteira/visao-geral/produto/index.html',
+  '/estatisticas': 'estaticas/index.html',
 };
 
 var REDIRECIONAMENTOS = {
@@ -2087,6 +2088,152 @@ async function tratarDados(requisicao, resposta, tipo) {
   }
 }
 
+
+/* ==========================================================================
+   Dados públicos de mercado (proxy server-side)
+   --------------------------------------------------------------------------
+   O navegador consulta apenas /api/mercado/*. O servidor busca os dados
+   externos, evitando CORS e aplicando cache curto para reduzir requisições.
+   ========================================================================== */
+
+var cacheMercado = new Map();
+var TTL_CACHE_MERCADO_MS = 5 * 60 * 1000;
+
+function respostaCacheMercado(chave) {
+  var item = cacheMercado.get(chave);
+  if (!item) return null;
+  if (Date.now() >= item.expiraEm) {
+    cacheMercado.delete(chave);
+    return null;
+  }
+  return item.dados;
+}
+
+function guardarCacheMercado(chave, dados) {
+  cacheMercado.set(chave, {
+    dados: dados,
+    expiraEm: Date.now() + TTL_CACHE_MERCADO_MS
+  });
+}
+
+async function buscarJsonExterno(url, chaveCache, nomeFonte) {
+  var emCache = respostaCacheMercado(chaveCache);
+  if (emCache) return emCache;
+
+  var resposta;
+  try {
+    resposta = await fetch(url, {
+      headers: {
+        'Accept': 'application/json',
+        'User-Agent': UA_CHROME
+      },
+      signal: AbortSignal.timeout(20000)
+    });
+  } catch (erro) {
+    throw new ErroApi('mercado_rede', 'Não foi possível conectar à fonte de dados (' + nomeFonte + ').');
+  }
+
+  if (!resposta.ok) {
+    throw new ErroApi('mercado_fonte', nomeFonte + ' respondeu HTTP ' + resposta.status + '.');
+  }
+
+  var dados;
+  try {
+    dados = await resposta.json();
+  } catch (erro) {
+    throw new ErroApi('mercado_formato', 'A fonte ' + nomeFonte + ' retornou dados inválidos.');
+  }
+
+  guardarCacheMercado(chaveCache, dados);
+  return dados;
+}
+
+var TICKERS_MERCADO_PERMITIDOS = {
+  'BOVA11.SA': true,
+  'IVVB11.SA': true,
+  '^IFIX': true,
+  'GC=F': true,
+  'SI=F': true,
+  'USDBRL=X': true,
+  'BTC-BRL': true,
+  'BTC-USD': true
+};
+
+async function tratarYahooMercado(urlPedido, resposta) {
+  var ticker = urlPedido.searchParams.get('ticker') || '';
+  var range = urlPedido.searchParams.get('range') || '5y';
+  var interval = urlPedido.searchParams.get('interval') || '1d';
+
+  if (!TICKERS_MERCADO_PERMITIDOS[ticker]) {
+    enviarJson(resposta, 400, { erro: 'ticker_invalido', mensagem: 'Ticker não permitido.' });
+    return;
+  }
+
+  if (!/^(1y|2y|5y|10y|5mo|max)$/.test(range) || interval !== '1d') {
+    enviarJson(resposta, 400, { erro: 'parametros_invalidos', mensagem: 'Período ou intervalo inválido.' });
+    return;
+  }
+
+  var chave = 'yahoo:' + ticker + ':' + range + ':' + interval;
+  var destino = 'https://query1.finance.yahoo.com/v8/finance/chart/' +
+    encodeURIComponent(ticker) + '?range=' + encodeURIComponent(range) +
+    '&interval=' + encodeURIComponent(interval) + '&events=history';
+
+  try {
+    var dados = await buscarJsonExterno(destino, chave, 'Yahoo Finance');
+    enviarJson(resposta, 200, dados);
+  } catch (erro) {
+    enviarJson(resposta, 502, {
+      erro: erro.tipo || 'mercado',
+      mensagem: erro.message || 'Falha ao consultar o mercado.'
+    });
+  }
+}
+
+async function tratarCdiMercado(urlPedido, resposta) {
+  var inicio = urlPedido.searchParams.get('dataInicial') || '';
+  var fim = urlPedido.searchParams.get('dataFinal') || '';
+
+  function dataValida(valor) {
+    if (!/^\d{2}\/\d{2}\/\d{4}$/.test(valor)) return false;
+    var partes = valor.split('/');
+    var data = new Date(Number(partes[2]), Number(partes[1]) - 1, Number(partes[0]));
+    return data.getFullYear() === Number(partes[2]) &&
+      data.getMonth() === Number(partes[1]) - 1 &&
+      data.getDate() === Number(partes[0]);
+  }
+
+  if (!dataValida(inicio) || !dataValida(fim)) {
+    enviarJson(resposta, 400, {
+      erro: 'datas_invalidas',
+      mensagem: 'Informe dataInicial e dataFinal no formato dd/mm/aaaa.'
+    });
+    return;
+  }
+
+  var chave = 'bcb:cdi:' + inicio + ':' + fim;
+  var destino = 'https://api.bcb.gov.br/dados/serie/bcdata.sgs.12/dados?formato=json' +
+    '&dataInicial=' + encodeURIComponent(inicio) +
+    '&dataFinal=' + encodeURIComponent(fim);
+
+  try {
+    var dados = await buscarJsonExterno(destino, chave, 'Banco Central');
+    enviarJson(resposta, 200, dados);
+  } catch (erro) {
+    enviarJson(resposta, 502, {
+      erro: erro.tipo || 'mercado',
+      mensagem: erro.message || 'Falha ao consultar o CDI.'
+    });
+  }
+}
+
+setInterval(function () {
+  var agora = Date.now();
+  cacheMercado.forEach(function (item, chave) {
+    if (agora >= item.expiraEm) cacheMercado.delete(chave);
+  });
+}, 60 * 1000).unref();
+
 /* ==========================================================================
    Arquivos estáticos
    ========================================================================== */
@@ -2194,6 +2341,27 @@ async function rotear(requisicao, resposta) {
         return;
       }
       await tratarDados(requisicao, resposta, 'ativos');
+      return;
+    }
+
+
+    if (caminho === '/api/mercado/yahoo') {
+      if (metodo !== 'GET' && metodo !== 'HEAD') {
+        resposta.writeHead(405, { Allow: 'GET, HEAD' });
+        resposta.end();
+        return;
+      }
+      await tratarYahooMercado(new URL(requisicao.url, 'http://localhost'), resposta);
+      return;
+    }
+
+    if (caminho === '/api/mercado/cdi') {
+      if (metodo !== 'GET' && metodo !== 'HEAD') {
+        resposta.writeHead(405, { Allow: 'GET, HEAD' });
+        resposta.end();
+        return;
+      }
+      await tratarCdiMercado(new URL(requisicao.url, 'http://localhost'), resposta);
       return;
     }
 

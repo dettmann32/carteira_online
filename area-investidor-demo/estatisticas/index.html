@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Estatísticas de Mercado | Área do Investidor</title>
+  <link rel="icon" href="./assets/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="../../../assets/css/estilo.css" />
+  <link rel="stylesheet" href="../../../assets/css/estatisticas.css" />
+</head>
+<body>
+  <header class="topo app-topo">
+    <div class="topo__conteudo">
+      <a class="marca" href="./">
+        <span class="marca__logo">B3</span>
+        <span class="marca__nome"><strong>Área do Investidor</strong><span>Mercado financeiro</span></span>
+      </a>
+      <nav class="app-topo__nav" aria-label="Navegação principal">
+        <a class="aba" href="../minha-carteira/visao-geral/produto/">Minha carteira</a>
+        <a class="aba aba--ativa" href="./estatisticas/">Estatísticas</a>
+      </nav>
+      <div class="usuario">
+        <span class="usuario__avatar">I</span>
+        <span class="usuario__info"><strong>Investidor</strong><span>Área pessoal</span></span>
+      </div>
+    </div>
+  </header>
+
+  <main class="conteudo estatisticas">
+    <section class="cabecalho-pagina">
+      <div>
+        <h1>Estatísticas de mercado</h1>
+        <p>Compare o desempenho dos ativos e descubra quanto seu investimento teria rendido.</p>
+      </div>
+      <span class="chip-data"><span class="status-ponto"></span> <strong id="atualizadoEm">Buscando cotações…</strong></span>
+    </section>
+
+    <section class="mercado-destaques" aria-label="Cotações em destaque">
+      <article class="cartao mercado-card">
+        <div class="mercado-card__info">
+          <span class="cartao-resumo__rotulo">Dólar comercial <span class="ticker">USD/BRL</span></span>
+          <strong class="mercado-card__valor" id="dolarValor">—</strong>
+          <span class="mercado-card__variacao" id="dolarVariacao">Carregando cotação…</span>
+        </div>
+        <div class="mercado-card__grafico"><canvas id="dolarMini" aria-label="Variação do dólar nos últimos cinco meses"></canvas></div>
+        <span class="mercado-card__periodo">Últimos 5 meses</span>
+      </article>
+      <article class="cartao mercado-card">
+        <div class="mercado-card__info">
+          <span class="cartao-resumo__rotulo">Bitcoin <span class="ticker">BTC/BRL</span></span>
+          <strong class="mercado-card__valor" id="btcValor">—</strong>
+          <span class="mercado-card__variacao" id="btcVariacao">Carregando cotação…</span>
+        </div>
+        <div class="mercado-card__grafico"><canvas id="btcMini" aria-label="Variação do Bitcoin nos últimos cinco meses"></canvas></div>
+        <span class="mercado-card__periodo">Últimos 5 meses</span>
+      </article>
+    </section>
+
+    <section class="cartao simulador">
+      <div class="secao-topo">
+        <div>
+          <h2>Quanto teria rendido?</h2>
+          <p>Todos os ativos começam em 100% na data inicial. Assim, a comparação mostra a rentabilidade acumulada, não o preço nominal.</p>
+        </div>
+      </div>
+      <div class="simulador__controles">
+        <label class="controle">
+          <span>Valor inicial</span>
+          <div class="input-moeda"><span>R$</span><input id="valorInicial" type="number" min="1" step="100" value="10000"></div>
+        </label>
+        <label class="controle">
+          <span>Período</span>
+          <select id="periodo">
+            <option value="1y">1 ano</option>
+            <option value="2y">2 anos</option>
+            <option value="5y" selected>5 anos</option>
+            <option value="10y">10 anos</option>
+            <option value="max">Máximo disponível</option>
+          </select>
+        </label>
+        <label class="controle">
+          <span>Data inicial</span>
+          <input id="dataInicial" type="date">
+        </label>
+        <button class="botao-mini botao-mini--azul" id="atualizarGrafico" type="button">Atualizar comparação</button>
+      </div>
+      <div class="aviso-api aviso-api--visivel" id="avisoDados" role="status">
+        <span>ⓘ</span><span>Carregando séries históricas. As cotações dependem da disponibilidade das fontes externas.</span>
+      </div>
+      <div class="grafico-principal__cabecalho">
+        <div><span class="cartao-resumo__rotulo">Rentabilidade acumulada</span><strong id="resumoPeriodo">Últimos 5 anos</strong></div>
+        <span class="grafico-principal__unidade">Valor simulado em reais (R$)</span>
+      </div>
+      <div class="grafico-principal"><canvas id="comparacao" aria-label="Gráfico de linhas comparando a evolução de um investimento nos ativos selecionados"></canvas></div>
+      <div class="legenda-ativos" id="legendaAtivos"></div>
+      <p class="nota-metodologica">Simulação ilustrativa: considera a variação de preço e não inclui taxas, impostos, corretagem, dividendos/JCP ou custos de custódia. O CDI é acumulado pela taxa diária. Ouro e prata são convertidos para reais usando o câmbio USD/BRL. Dados sujeitos a ajustes e disponibilidade das fontes.</p>
+    </section>
+
+    <section class="cartao cartao-tabela tabela-rentabilidade">
+      <div class="cartao-tabela__topo">
+        <h2>Resultado no período</h2>
+        <span class="cartao-tabela__contagem" id="resultadoPeriodo">Aguardando dados</span>
+      </div>
+      <div class="tabela-envoltorio">
+        <table class="tabela">
+          <thead><tr><th>Ativo</th><th class="num">Valor final</th><th class="num">Rentabilidade</th><th class="num">Variação</th></tr></thead>
+          <tbody id="tabelaResultados"><tr><td colspan="4" class="estado-vazio">As informações aparecerão quando os dados forem carregados.</td></tr></tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <footer class="rodape-app">Área do Investidor · Painel demonstrativo de mercado</footer>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
+  <script src="../assets/js/estatisticas.js"></script>
+</body>
+</html>

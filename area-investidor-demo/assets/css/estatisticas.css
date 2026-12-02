@@ -1,0 +1,51 @@
+/* Estatísticas — complementa assets/css/estilo.css */
+.estatisticas { padding-top: 30px; }
+.mercado-destaques { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:16px; margin-bottom:18px; }
+.mercado-card { min-height:154px; padding:20px 22px; display:grid; grid-template-columns:minmax(0,1fr) 42%; grid-template-rows:1fr auto; gap:4px 14px; overflow:hidden; }
+.mercado-card__info { display:flex; flex-direction:column; align-items:flex-start; gap:7px; min-width:0; }
+.ticker { margin-left:5px; font-size:10px; font-weight:700; color:var(--texto-suave); background:#f0f3f8; border-radius:5px; padding:3px 6px; }
+.mercado-card__valor { font-size:27px; line-height:1.15; letter-spacing:-.6px; font-weight:800; font-variant-numeric:tabular-nums; }
+.mercado-card__variacao { font-size:12px; font-weight:700; color:var(--texto-suave); }
+.mercado-card__variacao.alta { color:var(--verde); }
+.mercado-card__variacao.baixa { color:var(--vermelho); }
+.mercado-card__grafico { height:78px; align-self:center; min-width:0; }
+.mercado-card__periodo { grid-column:1/-1; font-size:11px; color:var(--texto-suave); }
+.secao-topo h2 { margin:0 0 4px; font-size:18px; }
+.secao-topo p { margin:0; max-width:760px; color:var(--texto-suave); font-size:13px; }
+.simulador { padding:22px; margin-bottom:16px; }
+.simulador__controles { display:flex; align-items:flex-end; gap:12px; flex-wrap:wrap; margin:20px 0 14px; }
+.controle { display:flex; flex-direction:column; gap:6px; min-width:145px; }
+.controle > span { font-size:12px; font-weight:700; color:var(--texto-suave); }
+.controle input,.controle select { height:40px; min-width:145px; border:1px solid var(--borda); border-radius:9px; background:#fff; padding:0 11px; outline:none; }
+.controle input:focus,.controle select:focus { border-color:var(--azul-medio); box-shadow:0 0 0 3px rgba(15,91,215,.1); }
+.input-moeda { display:flex; align-items:center; height:40px; border:1px solid var(--borda); border-radius:9px; padding-left:11px; color:var(--texto-suave); }
+.input-moeda input { min-width:110px; width:130px; border:0; box-shadow:none!important; }
+.simulador__controles .botao-mini { height:40px; }
+#avisoDados { margin:8px 0 14px; }
+.grafico-principal__cabecalho { display:flex; justify-content:space-between; align-items:flex-end; gap:12px; margin:18px 0 10px; }
+.grafico-principal__cabecalho > div { display:flex; flex-direction:column; }
+.grafico-principal__cabecalho strong { font-size:15px; }
+.grafico-principal__unidade { color:var(--texto-suave); font-size:11px; }
+.grafico-principal { position:relative; height:390px; width:100%; }
+.legenda-ativos { display:flex; flex-wrap:wrap; gap:9px 16px; padding:14px 2px 2px; }
+.legenda-ativo { display:inline-flex; align-items:center; gap:7px; font-size:12px; color:var(--texto); cursor:pointer; }
+.legenda-ativo input { accent-color:var(--azul); }
+.legenda-ativo__cor { width:17px; height:3px; border-radius:3px; }
+.nota-metodologica { margin:15px 0 0; color:var(--texto-suave); font-size:11.5px; line-height:1.55; }
+.tabela-rentabilidade { margin-bottom:24px; }
+.status-ponto { width:7px; height:7px; border-radius:50%; background:#e0a126; display:inline-block; }
+.status-ponto.ok { background:var(--verde); }
+.estado-vazio { text-align:center; color:var(--texto-suave); padding:25px!important; }
+@media(max-width:760px) {
+  .mercado-destaques { grid-template-columns:1fr; }
+  .simulador { padding:17px; }
+  .simulador__controles { align-items:stretch; }
+  .controle { flex:1 1 145px; }
+  .simulador__controles .botao-mini { flex:1 1 100%; justify-content:center; }
+  .grafico-principal { height:320px; }
+}
+@media(max-width:480px) {
+  .mercado-card { padding:17px; grid-template-columns:1fr 38%; }
+  .mercado-card__valor { font-size:23px; }
+  .grafico-principal__cabecalho { align-items:flex-start; flex-direction:column; }
+}
