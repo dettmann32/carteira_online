@@ -144,7 +144,8 @@ Todos com `Authorization: Bearer <token>` e `cache-guid` aleatório.
 
 ## Limitações conhecidas
 
-- **MFA/verificação adicional:** se a sua conta B3 exigir código por SMS/e-mail, o fluxo server-side não conclui essa etapa. O servidor responde com erro `409` e a mensagem orienta a concluir a verificação no site oficial.
-- **Captcha/risk:** mecanismos antifraude podem bloquear o login automatizado; nesse caso a B3 recusa a autenticação e o erro é exibido na tela.
+- **MFA/verificação adicional:** se a sua conta B3 exigir código por SMS/e-mail, o fluxo não conclui essa etapa automaticamente. O servidor responde com erro `409` e a mensagem orienta a concluir a verificação no site oficial.
+- **Antifraude:** a etapa do Transmit Security é executada de verdade pelo SDK dentro do Chrome headless. Se a B3 ainda assim recusar o risco, o servidor responde `403` com erro `antifraude` (por exemplo, `AADB2C90075`); o erro é exibido na tela, sem dados fictícios.
+- **Chrome necessário:** o login depende de um Chrome/Chromium instalado (caminho configurável por `CHROME_PATH`). O navegador é aberto apenas durante a autenticação e é fechado em seguida.
 - **Credenciais reais** são necessárias para validar o token e as respostas autenticadas. Sem elas, o login retorna corretamente “CPF/CNPJ ou senha incorretos”.
 - O token expira junto com a sessão (respeitando o `expires_in` do B2C) e é mantido apenas em memória; reiniciar o servidor encerra todas as sessões.

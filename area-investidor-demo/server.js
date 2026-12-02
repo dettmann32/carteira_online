@@ -4,8 +4,9 @@
    Serve os arquivos estáticos, as rotas limpas e faz a ponte com a API real
    da B3:
 
-     POST /api/login    recebe { cpf, senha }, completa o fluxo Azure AD B2C
-                        da B3 e guarda o access_token SOMENTE em memória.
+     POST /api/login    recebe { cpf, senha }, autentica no Azure AD B2C
+                        em um Chrome headless (inclui o antifraude) e guarda
+                        o access_token SOMENTE em memória.
      POST /api/logout   encerra a sessão local.
      GET  /api/sessao   informa se há sessão ativa (sem expor o token).
      GET  /api/carteira resumo/gráficos reais da carteira.
@@ -517,6 +518,19 @@ async function avaliarNoChrome(cdp, expressao, aguardarPromessa) {
   return resultado && resultado.result ? resultado.result.value : undefined;
 }
 
+/* O B2C responde em `code id_token`; dependendo da política o `code` vem na
+   query OU no fragmento (#), então os dois são lidos. */
+function parametrosDeDestino(url) {
+  var destino = new URL(url);
+  var consulta = destino.search.replace(/^\?/, '');
+  var fragmento = destino.hash.replace(/^#/, '');
+  return new URLSearchParams([consulta, fragmento].filter(Boolean).join('&'));
+}
+
+function respostaTemCodigo(url) {
+  return /[#?&](code|error|error_description)=/.test(url);
+}
+
 function mensagemMfa() {
   return (
     'Sua conta exige uma verificação adicional (MFA/código). ' +
@@ -591,6 +605,8 @@ async function autenticarNoChrome(cpf, senha, verifier) {
 
   var cdp = null;
   var destinoFinal = null;
+  var statusConfirmacao = null;
+  var faseFinal = false;
 
   try {
     var conteudoPorta = await esperarArquivo(path.join(perfil, 'DevToolsActivePort'), 25000);
@@ -617,26 +633,61 @@ async function autenticarNoChrome(cpf, senha, verifier) {
 
     cdp = await conectarCdp(pagina.webSocketDebuggerUrl);
 
-    /* Intercepta o redirecionamento final para o site oficial e guarda o code
-       na URL, sem deixar a navegação carregar o site (Cloudflare etc.). */
+    /* O app oficial pode apagar o `code` da URL via JS. Por isso a resposta
+       final é substituída por uma página vazia: o endereço (com query ou
+       fragmento) continua em location.href para o servidor ler. */
     cdp.aoReceber(function (mensagem) {
       if (mensagem.method !== 'Fetch.requestPaused') return;
-
       var pedido = mensagem.params || {};
       var url = (pedido.request && pedido.request.url) || '';
-      var idPedido = pedido.requestId;
-      var destino =
-        pedido.resourceType === 'Document' &&
-        /^https:\/\/www\.investidor\.b3\.com\.br(?:\/|$|\?)/i.test(url);
-
-      if (destino) {
-        if (!destinoFinal) destinoFinal = url;
-        cdp
-          .enviar('Fetch.failRequest', { requestId: idPedido, errorReason: 'Aborted' })
-          .catch(function () {});
-      } else {
-        cdp.enviar('Fetch.continueRequest', { requestId: idPedido }).catch(function () {});
+      if (!/^https:\/\/www\.investidor\.b3\.com\.br(?:\/|$|\?)/i.test(url)) {
+        cdp.enviar('Fetch.continueRequest', { requestId: pedido.requestId }).catch(function () {});
+        return;
       }
+
+      /* Antes do `confirmed`, a página de login pode prefetchar o app: abortar
+         essa navegação mantém o navegador na tela do B2C. */
+      if (!faseFinal) {
+        cdp
+          .enviar('Fetch.failRequest', {
+            requestId: pedido.requestId,
+            errorReason: 'Aborted'
+          })
+          .catch(function () {});
+        return;
+      }
+
+      var html = Buffer.from(
+        '<!DOCTYPE html><html><head><meta charset="utf-8"><title>B3</title></head>' +
+          '<body></body></html>',
+        'utf8'
+      ).toString('base64');
+      cdp
+        .enviar('Fetch.fulfillRequest', {
+          requestId: pedido.requestId,
+          responseCode: 200,
+          responseHeaders: [{ name: 'Content-Type', value: 'text/html; charset=utf-8' }],
+          body: html
+        })
+        .catch(function () {});
+    });
+
+    /* Observa o redirect final com code/error, sem bloquear o fluxo do navegador. */
+    cdp.aoReceber(function (mensagem) {
+      if (mensagem.method !== 'Network.responseReceived') return;
+      var respostaRede = mensagem.params || {};
+      var resposta = respostaRede.response || {};
+      var tipo = respostaRede.type;
+      var url = String(resposta.url || '');
+      if (tipo !== 'Document') return;
+
+      if (/\/api\/CombinedSigninAndSignup\/confirmed/.test(url)) {
+        statusConfirmacao = resposta.status || null;
+      }
+
+      if (!/^https:\/\/www\.investidor\.b3\.com\.br(?:\/|$|\?)/i.test(url)) return;
+      if (!respostaTemCodigo(url)) return;
+      if (!destinoFinal) destinoFinal = url;
     });
 
     await cdp.enviar('Page.enable');
@@ -804,11 +855,20 @@ async function autenticarNoChrome(cpf, senha, verifier) {
         p: policy
       }).toString();
 
+    faseFinal = true;
     await cdp.enviar('Page.navigate', { url: urlConfirmado });
 
-    var limiteDestino = Date.now() + 45000;
+    var limiteDestino = Date.now() + 60000;
     while (!destinoFinal && Date.now() < limiteDestino) {
-      await atraso(200);
+      /* Se o B2C usar response_mode=fragment, o code só aparece em location.href
+         (os eventos de rede não incluem o fragmento). */
+      try {
+        var href = await avaliarNoChrome(cdp, 'location.href');
+        if (typeof href === 'string' && respostaTemCodigo(href)) destinoFinal = href;
+      } catch (erro) {
+        /* navegação em andamento */
+      }
+      await atraso(150);
     }
 
     if (!destinoFinal) {
@@ -828,13 +888,19 @@ async function autenticarNoChrome(cpf, senha, verifier) {
         throw new ErroLogin('mfa', mensagemMfa());
       }
 
-      throw new ErroLogin('b2c', 'A B3 não concluiu a autenticação (sem redirecionamento).');
+      var detalheStatus = statusConfirmacao
+        ? ' (confirmed HTTP ' + statusConfirmacao + ')'
+        : '';
+      throw new ErroLogin(
+        'b2c',
+        'A B3 não concluiu a autenticação' + detalheStatus + '.'
+      );
     }
 
-    var destino = new URL(destinoFinal);
-    var code = destino.searchParams.get('code');
+    var parametrosUrl = parametrosDeDestino(destinoFinal);
+    var code = parametrosUrl.get('code');
     var erroB2C =
-      destino.searchParams.get('error_description') || destino.searchParams.get('error');
+      parametrosUrl.get('error_description') || parametrosUrl.get('error');
 
     if (!code) {
       var mensagemErro = '';
