@@ -285,10 +285,7 @@
     try {
       const [dolar, btc] = await Promise.all([
         yahooChart('USDBRL=X', '5mo', '1d'),
-        yahooChart('BTC-BRL', '5mo', '1d').catch(() => yahooChart('BTC-USD', '5mo', '1d').then(async usd => {
-          const fx = await yahooChart('USDBRL=X', '5mo', '1d');
-          return combinarMetalComDolar(usd, fx);
-        }))
+        yahooChart('BTC-USD', '5mo', '1d')
       ]);
       if (dolar.length > 1) {
         criarMiniGrafico('dolarMini', dolar, '#155eef');
