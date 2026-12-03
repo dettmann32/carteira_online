@@ -10,8 +10,41 @@
   const CORES = {
     BOVA11: '#155eef', CDI: '#12a36b', IVVB11: '#8b5cf6',
     IFIX: '#e39a22', OURO: '#b58a22', PRATA: '#8392a5',
-    CARTEIRA: '#111827'
+    CARTEIRA: '#111827', ACOES: '#2563eb', FIIS: '#16a34a'
   };
+
+  const CHAVE_SERIES = 'b3.estatisticas.series';
+  const SERIES_PADRAO = { carteira: true, acoes: false, fiis: false };
+
+  function lerSeriesOpcoes() {
+    try {
+      const bruto = localStorage.getItem(CHAVE_SERIES);
+      if (!bruto) return Object.assign({}, SERIES_PADRAO);
+      return Object.assign({}, SERIES_PADRAO, JSON.parse(bruto));
+    } catch (e) {
+      return Object.assign({}, SERIES_PADRAO);
+    }
+  }
+
+  function salvarSeriesOpcoes(opcoes) {
+    try {
+      localStorage.setItem(CHAVE_SERIES, JSON.stringify(opcoes));
+    } catch (e) { /* ignora */ }
+  }
+
+  function lerSeriesDosInputs() {
+    return {
+      carteira: $('serieCarteira').checked,
+      acoes: $('serieAcoes').checked,
+      fiis: $('serieFiis').checked
+    };
+  }
+
+  function aplicarSeriesNosInputs(opcoes) {
+    $('serieCarteira').checked = !!opcoes.carteira;
+    $('serieAcoes').checked = !!opcoes.acoes;
+    $('serieFiis').checked = !!opcoes.fiis;
+  }
   const ATIVOS = [
     { id: 'BOVA11', nome: 'BOVA11', tipo: 'yahoo', ticker: 'BOVA11.SA' },
     { id: 'CDI', nome: 'CDI', tipo: 'cdi' },
@@ -311,26 +344,46 @@
         resultados.push({ id: ativo.id, nome: ativo.nome, valor: valorFinal(pontos) });
       }
 
-      /* Linha "Minha carteira": simula manter as mesmas quantidades atuais
-         desde o início do período, usando o histórico de cada ativo. */
+      /* Linhas da carteira (opções marcadas): simulam manter as mesmas
+         quantidades atuais desde o início do período. */
+      const opcoesSeries = lerSeriesDosInputs();
       const carteira = window.B3 && B3.obterCarteira();
       if (carteira && Array.isArray(carteira.ativos) && carteira.ativos.length) {
-        try {
-          let serieCar = await serieCarteira(carteira.ativos, range);
-          serieCar = filtrarDesde(serieCar, dataConsulta);
-          if (serieCar.length > 1) {
-            const pontosCar = normalizar(serieCar, valorInicial, dataConsulta);
-            if (pontosCar.length > 1) {
-              datasets.push({
-                label: 'Minha carteira', data: pontosCar,
-                borderColor: CORES.CARTEIRA, backgroundColor: CORES.CARTEIRA,
-                fill: false, parsing: { xAxisKey: 'x', yAxisKey: 'y' }
-              });
-              resultados.push({ id: 'CARTEIRA', nome: 'Minha carteira', valor: valorFinal(pontosCar) });
+        const grupos = [];
+        if (opcoesSeries.carteira) {
+          grupos.push({ id: 'CARTEIRA', nome: 'Minha carteira', cor: CORES.CARTEIRA, ativos: carteira.ativos });
+        }
+        if (opcoesSeries.acoes) {
+          grupos.push({
+            id: 'ACOES', nome: 'Ações', cor: CORES.ACOES,
+            ativos: carteira.ativos.filter(a => a.tipoAtivo === 'Ações')
+          });
+        }
+        if (opcoesSeries.fiis) {
+          grupos.push({
+            id: 'FIIS', nome: 'FIIs', cor: CORES.FIIS,
+            ativos: carteira.ativos.filter(a => a.tipoAtivo === 'FIIs')
+          });
+        }
+
+        for (const grupo of grupos) {
+          try {
+            let serieGrupo = await serieCarteira(grupo.ativos, range);
+            serieGrupo = filtrarDesde(serieGrupo, dataConsulta);
+            if (serieGrupo.length > 1) {
+              const pontosGrupo = normalizar(serieGrupo, valorInicial, dataConsulta);
+              if (pontosGrupo.length > 1) {
+                datasets.push({
+                  label: grupo.nome, data: pontosGrupo,
+                  borderColor: grupo.cor, backgroundColor: grupo.cor,
+                  fill: false, parsing: { xAxisKey: 'x', yAxisKey: 'y' }
+                });
+                resultados.push({ id: grupo.id, nome: grupo.nome, valor: valorFinal(pontosGrupo) });
+              }
             }
+          } catch (e) {
+            console.warn('Falha ao simular ' + grupo.nome + ':', e);
           }
-        } catch (e) {
-          console.warn('Falha ao simular a carteira:', e);
         }
       }
 
@@ -423,6 +476,14 @@
     }
   });
   $('atualizarGrafico').addEventListener('click', carregarComparacao);
+
+  aplicarSeriesNosInputs(lerSeriesOpcoes());
+  ['serieCarteira', 'serieAcoes', 'serieFiis'].forEach(id => {
+    $(id).addEventListener('change', () => {
+      salvarSeriesOpcoes(lerSeriesDosInputs());
+      carregarComparacao();
+    });
+  });
 
   document.querySelectorAll('[data-recurso]').forEach(link => {
     link.addEventListener('click', (evento) => {

@@ -438,6 +438,31 @@ button { cursor: pointer; }
   color: var(--texto-suave);
 }
 
+/* Opções de séries da carteira (estatísticas) */
+.series-opcoes {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  flex-wrap: wrap;
+  padding: 10px 0 2px;
+  font-size: 13px;
+  color: var(--texto-suave);
+}
+.series-opcoes__rotulo { font-weight: 600; color: var(--texto); }
+.series-opcoes__item {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+  user-select: none;
+}
+.series-opcoes__item input {
+  width: 15px;
+  height: 15px;
+  accent-color: var(--azul);
+  cursor: pointer;
+}
+
 .cabecalho-pagina {
   display: flex;
   align-items: flex-end;
