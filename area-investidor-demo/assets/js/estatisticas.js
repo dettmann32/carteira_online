@@ -78,6 +78,23 @@
     if (controles.dataInicial) $('dataInicial').value = controles.dataInicial;
     aplicarSeriesNosInputs(controles.series || {});
   }
+
+  const CHAVE_VISIBILIDADE = 'b3.estatisticas.visibilidade';
+
+  function lerVisibilidade() {
+    try {
+      const bruto = localStorage.getItem(CHAVE_VISIBILIDADE);
+      return bruto ? JSON.parse(bruto) : {};
+    } catch (e) {
+      return {};
+    }
+  }
+
+  function salvarVisibilidade(visibilidade) {
+    try {
+      localStorage.setItem(CHAVE_VISIBILIDADE, JSON.stringify(visibilidade));
+    } catch (e) { /* ignora */ }
+  }
   const ATIVOS = [
     { id: 'BOVA11', nome: 'BOVA11', tipo: 'yahoo', ticker: 'BOVA11.SA' },
     { id: 'CDI', nome: 'CDI', tipo: 'cdi' },
@@ -284,17 +301,29 @@
   }
 
   function renderizarLegenda(datasets) {
-    $('legendaAtivos').innerHTML = datasets.map(ds => `
+    const visibilidade = lerVisibilidade();
+    $('legendaAtivos').innerHTML = datasets.map(ds => {
+      const visivel = visibilidade[ds.label] !== false;
+      return `
       <label class="legenda-ativo">
-        <input type="checkbox" checked data-ativo="${ds.label}">
+        <input type="checkbox" ${visivel ? 'checked' : ''} data-ativo="${ds.label}">
         <span class="legenda-ativo__cor" style="background:${ds.borderColor}"></span>
         <span>${ds.label}</span>
-      </label>`).join('');
+      </label>`;
+    }).join('');
     $('legendaAtivos').querySelectorAll('input').forEach(input => {
+      const rotulo = input.dataset.ativo;
+      const indiceInicial = chartPrincipal.data.datasets.findIndex(ds => ds.label === rotulo);
+      if (indiceInicial >= 0 && !input.checked) {
+        chartPrincipal.setDatasetVisibility(indiceInicial, false);
+      }
       input.addEventListener('change', () => {
         const index = chartPrincipal.data.datasets.findIndex(ds => ds.label === input.dataset.ativo);
         chartPrincipal.setDatasetVisibility(index, input.checked);
         chartPrincipal.update();
+        const atual = lerVisibilidade();
+        atual[rotulo] = input.checked;
+        salvarVisibilidade(atual);
       });
     });
   }
