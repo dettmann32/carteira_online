@@ -1659,6 +1659,117 @@ async function carregarAtivosDetalhados(produtos, token) {
   }, []);
 }
 
+/* Data de referência (D-1) no fuso de São Paulo, no formato YYYY-MM-DD,
+   usada pelo endpoint extrato-posicao/v2/posicao. */
+function dataReferenciaPosicaoV2() {
+  var agora = new Date();
+  var sp = new Date(agora.toLocaleString('en-US', { timeZone: 'America/Sao_Paulo' }));
+  sp.setDate(sp.getDate() - 1);
+  var ano = sp.getFullYear();
+  var mes = String(sp.getMonth() + 1).padStart(2, '0');
+  var dia = String(sp.getDate()).padStart(2, '0');
+  return ano + '-' + mes + '-' + dia;
+}
+
+/**
+ * Busca todas as posições detalhadas no endpoint v2/posicao, que devolve a
+ * carteira inteira (com quantidade, preço de fechamento e valor atualizado)
+ * agrupada por tipo de produto e paginada. Retorna uma lista plana de ativos
+ * prontos para enriquecerAtivos().
+ */
+async function carregarPosicoesV2(token) {
+  var data = dataReferenciaPosicaoV2();
+  var pagina = 1;
+  var totalPaginas = 1;
+  var limitePaginas = 100;
+  var ativos = [];
+
+  do {
+    var parametros = new URLSearchParams({ data: data, pagina: String(pagina) });
+    var resposta = await apiB3(
+      '/negocio-posicao/api/extrato-posicao/v2/posicao?' + parametros.toString(),
+      token
+    );
+
+    var corpo =
+      resposta && Object.prototype.hasOwnProperty.call(resposta, 'data')
+        ? resposta.data
+        : resposta;
+
+    var grupos = (corpo && corpo.itens) || [];
+
+    grupos.forEach(function (grupo) {
+      var posicoes = grupo.posicoes || [];
+      var descricaoTipo = grupo.descricaoTipoProduto || grupo.tipoProduto || '';
+
+      posicoes.forEach(function (pos) {
+        var codigo = String(
+          pos.codigoNegociacao != null
+            ? pos.codigoNegociacao
+            : pos.codigo != null
+            ? pos.codigo
+            : ''
+        ).trim();
+        var nome =
+          pos.produto ||
+          pos.razaoSocial ||
+          pos.nome ||
+          pos.nomeProduto ||
+          codigo ||
+          'Sem nome';
+
+        ativos.push({
+          codigo: codigo,
+          nome: nome,
+          classe: descricaoTipo,
+          instituicao: pos.instituicao || pos.nomeInstituicao || '—',
+          valor: valorDoItem({ valor: pos.valorAtualizado }),
+          percentual: 0,
+          quantidade: quantidadeDoItem(pos),
+          /* O endpoint v2/posicao não informa o preço médio pago; fica 0 e a
+             tabela exibe "—" para não inventar custo. */
+          precoMedio: 0,
+          precoAtual: precoAtualDoItem({ precoAtual: pos.precoFechamento }),
+          tipoInformado: [grupo.tipoProduto, grupo.categoriaProduto, pos.tipo]
+            .filter(Boolean)
+            .join(' '),
+          setor: pos.setor || pos.setorAtuacao || '',
+          segmento: pos.segmento || pos.nomeSegmento || ''
+        });
+      });
+    });
+
+    totalPaginas = Number(corpo && corpo.totalPaginas) || 1;
+    pagina++;
+  } while (pagina <= totalPaginas && pagina <= limitePaginas);
+
+  return ativos;
+}
+
+/**
+ * Preenche o preço médio (custo pago por cota/ação) das posições do v2
+ * cruzando pelo código do ativo com o v1/ativos, que devolve o custo. Sem o
+ * v1, a coluna "Preço médio" permanece "—" (não inventamos custo).
+ */
+async function aplicarCustoMedio(ativos, produtos, token) {
+  try {
+    var detalhadosV1 = await carregarAtivosDetalhados(produtos, token);
+    var custoPorCodigo = {};
+    detalhadosV1.forEach(function (item) {
+      var chave = String(item.codigo || '').trim().toUpperCase();
+      var medio = Number(item.precoMedio) || 0;
+      if (chave && medio > 0 && !custoPorCodigo[chave]) custoPorCodigo[chave] = medio;
+    });
+    ativos.forEach(function (ativo) {
+      var chave = String(ativo.codigo || '').trim().toUpperCase();
+      if (chave && custoPorCodigo[chave]) ativo.precoMedio = custoPorCodigo[chave];
+    });
+    return ativos;
+  } catch (erro) {
+    return ativos;
+  }
+}
+
 async function montarDadosReais(sessao) {
   var token = sessao.token;
 
@@ -1812,7 +1923,20 @@ async function montarDadosReais(sessao) {
   }
 
   var ativosDetalhados = [];
-  if (produtos.length) {
+  try {
+    ativosDetalhados = await carregarPosicoesV2(token);
+  } catch (erro) {
+    ativosDetalhados = [];
+  }
+
+  /* O v2/posicao não traz o preço médio pago. Cruzamos com o v1/ativos (que
+     devolve o custo por posição) pelo código do ativo (ex.: BBAS3) para
+     preencher a coluna "Preço médio" sem inventar valores. */
+  if (ativosDetalhados.length && produtos.length) {
+    await aplicarCustoMedio(ativosDetalhados, produtos, token);
+  }
+
+  if (!ativosDetalhados.length && produtos.length) {
     ativosDetalhados = await carregarAtivosDetalhados(produtos, token);
   }
 
@@ -2164,7 +2288,9 @@ async function tratarYahooMercado(urlPedido, resposta) {
   var range = urlPedido.searchParams.get('range') || '5y';
   var interval = urlPedido.searchParams.get('interval') || '1d';
 
-  if (!TICKERS_MERCADO_PERMITIDOS[ticker]) {
+  var tickerValido =
+    TICKERS_MERCADO_PERMITIDOS[ticker] || /^[A-Z0-9]{4,12}\.SA$/.test(ticker);
+  if (!tickerValido) {
     enviarJson(resposta, 400, { erro: 'ticker_invalido', mensagem: 'Ticker não permitido.' });
     return;
   }
@@ -2188,6 +2314,83 @@ async function tratarYahooMercado(urlPedido, resposta) {
       mensagem: erro.message || 'Falha ao consultar o mercado.'
     });
   }
+}
+
+/* IFIX (Índice de Fundos de Investimento Imobiliários) via API pública da B3
+   (estatísticas de índices). A API devolve, por ano, o fechamento de cada dia
+   (results[].day + rateValue1..12 = mês). Sem chave, cobre 2010 até hoje. */
+function numeroPtBR(valor) {
+  if (valor == null) return NaN;
+  var texto = String(valor).trim();
+  if (!texto) return NaN;
+  return Number(texto.replace(/\./g, '').replace(',', '.'));
+}
+
+async function buscarFechamentoAnoB3(indice, ano) {
+  var payload = Buffer.from(
+    JSON.stringify({
+      index: indice,
+      year: ano,
+      semesterInitial: false,
+      pageSize: 20,
+      language: 'pt-br'
+    }),
+    'utf8'
+  ).toString('base64');
+
+  var destino =
+    'https://sistemaswebb3-listados.b3.com.br/indexStatisticsProxy/IndexCall/GetPortfolioDay/' +
+    payload;
+
+  return buscarJsonExterno(destino, 'b3:indice:' + indice + ':' + ano, 'B3 (índices)');
+}
+
+async function tratarIfixMercado(urlPedido, resposta) {
+  var anos = Number(urlPedido.searchParams.get('anos')) || 10;
+  if (!isFinite(anos) || anos < 1) anos = 10;
+  if (anos > 16) anos = 16;
+
+  var anoFim = new Date().getFullYear();
+  var anoIni = anoFim - anos + 1;
+  var serie = [];
+
+  for (var ano = anoIni; ano <= anoFim; ano++) {
+    try {
+      var dados = await buscarFechamentoAnoB3('IFIX', ano);
+      var resultados = (dados && dados.results) || [];
+      resultados.forEach(function (linha) {
+        for (var mes = 1; mes <= 12; mes++) {
+          var valor = numeroPtBR(linha['rateValue' + mes]);
+          if (isFinite(valor) && valor > 0) {
+            serie.push({
+              data:
+                ano +
+                '-' +
+                String(mes).padStart(2, '0') +
+                '-' +
+                String(linha.day).padStart(2, '0'),
+              fechamento: valor
+            });
+          }
+        }
+      });
+    } catch (erro) {
+      /* Ano sem dados: segue para o próximo. */
+    }
+  }
+
+  serie.sort(function (a, b) {
+    return a.data < b.data ? -1 : a.data > b.data ? 1 : 0;
+  });
+
+  enviarJson(resposta, 200, {
+    indice: 'IFIX',
+    fonte: 'B3 — estatísticas de índices',
+    de: serie.length ? serie[0].data : null,
+    ate: serie.length ? serie[serie.length - 1].data : null,
+    n: serie.length,
+    serie: serie
+  });
 }
 
 async function tratarCdiMercado(urlPedido, resposta) {
@@ -2362,6 +2565,16 @@ async function rotear(requisicao, resposta) {
         return;
       }
       await tratarCdiMercado(new URL(requisicao.url, 'http://localhost'), resposta);
+      return;
+    }
+
+    if (caminho === '/api/mercado/ifix') {
+      if (metodo !== 'GET' && metodo !== 'HEAD') {
+        resposta.writeHead(405, { Allow: 'GET, HEAD' });
+        resposta.end();
+        return;
+      }
+      await tratarIfixMercado(new URL(requisicao.url, 'http://localhost'), resposta);
       return;
     }
 

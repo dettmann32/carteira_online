@@ -126,9 +126,23 @@ area-investidor-demo/
 - `GET /negocio-home/api/home/v1/minha-carteira/resumo`
 - `GET /negocio-home/api/home/v1/minha-carteira/total-acumulado`
 - `GET /negocio-home/api/home/v3/minha-carteira?agrupamento=1|2|3&quantidadeItensAgrupamento=…`
-- `GET /negocio-posicao/api/extrato-posicao/v1/minha-carteira/ativos?agrupamento=2&codigoProduto=…&tamanhoPagina=10000`
+- `GET /negocio-posicao/api/extrato-posicao/v2/posicao?data=<D-1>&pagina=<n>` (posições detalhadas paginadas — quantidade, preço de fechamento e valor atualizado; fonte principal da tabela)
+- `GET /negocio-posicao/api/extrato-posicao/v1/minha-carteira/ativos?agrupamento=2&codigoProduto=…&tamanhoPagina=10000` (alternativa, usada só se o v2 falhar)
 
 Todos com `Authorization: Bearer <token>` e `cache-guid` aleatório.
+
+## Dados de mercado (página Estatísticas)
+
+A página `/estatisticas` usa fontes públicas via proxy do servidor (`/api/mercado/*`), com cache curto:
+
+- **Yahoo Finance** (`/api/mercado/yahoo`) — dólar (USDBRL=X), Bitcoin (BTC-USD), Ibovespa (BOVA11.SA), IVVB11, ouro e prata.
+- **Banco Central** (`/api/mercado/cdi`) — série diária do CDI (SGS 12).
+- **IFIX** (`/api/mercado/ifix?anos=<n>`) — fechamento diário do índice de FIIs, direto da **API pública de estatísticas de índices da B3** (cobre 2010 até hoje, sem chave). `anos` controla quantos anos a série retorna (padrão 10, máx. 16).
+- **Ativos da carteira** — qualquer ticker B3 `.SA` (ex.: `BBAS3.SA`) é aceito pelo proxy Yahoo, permitindo buscar o histórico das posições da carteira.
+
+### Simulação "Minha carteira"
+
+A carteira inteira (resumo + ativos) é salva em `localStorage` (`b3.area-investidor.carteira`) sempre que a página Minha Carteira carrega. Na página Estatísticas, o gráfico "Quanto teria rendido?" ganha a linha **Minha carteira**, que simula manter as **mesmas quantidades atuais** desde o início do período: para cada data, soma `quantidade × fechamento` de cada ativo (ticker `.SA` no Yahoo) e normaliza para o valor inicial escolhido. Ativos sem ticker (renda fixa, fundos) ficam de fora da simulação.
 
 ## Recursos da carteira
 
@@ -136,7 +150,7 @@ Todos com `Authorization: Bearer <token>` e `cache-guid` aleatório.
 - Gráficos de pizza (rosca) em **SVG puro**, sem bibliotecas: macro alocação (Renda Fixa, Ações, BDRs, ETFs, FIIs, Cripto), por ativo, por instituição, todos os FIIs e todas as ações (cada ativo pelo nome).
 - A classificação macro separa **Renda Fixa** (CDB, LCI, Tesouro etc.), **Ações**, **BDRs**, **ETFs**, **FIIs** e **Cripto** (incluindo ETFs de cripto como HASH11/QBTC11). Fundos e Previdência, quando presentes, aparecem como **Outros**. Se a API não informar setor/segmento, o código e o nome do ativo completam a classificação.
 - Interação nas fatias e na legenda, com detalhe no centro do gráfico.
-- Tabela de ativos com nome/código, classe, instituição, **quantidade de cotas/ações**, **preço médio pago por cota/ação**, **preço atual por cota/ação**, percentual da carteira e valor.
+- Tabela de ativos com nome/código, classe, instituição, **quantidade de cotas/ações**, **preço médio pago por cota/ação**, **preço atual por cota/ação**, percentual da carteira e valor. Quantidade, preço atual e valor vêm do endpoint `extrato-posicao/v2/posicao`; o preço médio (custo pago na compra) é cruzado por código com o `v1/minha-carteira/ativos` e só aparece quando a B3 informa o custo (senão fica "—").
 - Botão **Ocultar valores** (mascarar valores monetários).
 - Busca por ativo/classe/instituição, filtro por classe e contador de resultados.
 - Exportação da tabela filtrada em CSV (separador `;`, compatível com Excel pt-BR).

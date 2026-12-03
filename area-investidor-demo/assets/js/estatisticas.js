@@ -9,13 +9,14 @@
   const PCT = new Intl.NumberFormat('pt-BR', { style: 'percent', maximumFractionDigits: 2 });
   const CORES = {
     BOVA11: '#155eef', CDI: '#12a36b', IVVB11: '#8b5cf6',
-    IFIX: '#e39a22', OURO: '#b58a22', PRATA: '#8392a5'
+    IFIX: '#e39a22', OURO: '#b58a22', PRATA: '#8392a5',
+    CARTEIRA: '#111827'
   };
   const ATIVOS = [
     { id: 'BOVA11', nome: 'BOVA11', tipo: 'yahoo', ticker: 'BOVA11.SA' },
     { id: 'CDI', nome: 'CDI', tipo: 'cdi' },
     { id: 'IVVB11', nome: 'IVVB11', tipo: 'yahoo', ticker: 'IVVB11.SA' },
-    { id: 'IFIX', nome: 'IFIX', tipo: 'yahoo', ticker: '^IFIX' },
+    { id: 'IFIX', nome: 'IFIX', tipo: 'ifix' },
     { id: 'OURO', nome: 'Ouro', tipo: 'metal', ticker: 'GC=F' },
     { id: 'PRATA', nome: 'Prata', tipo: 'metal', ticker: 'SI=F' }
   ];
@@ -70,6 +71,63 @@
     })).filter(p => Number.isFinite(p.value) && p.value >= 0);
   }
 
+  async function ifixChart(anos = 10) {
+    const params = new URLSearchParams({ anos: String(anos) });
+    const json = await respostaJson(`/api/mercado/ifix?${params}`, 'B3 (IFIX)');
+    const serie = Array.isArray(json.serie) ? json.serie : [];
+    return serie.map(p => ({
+      date: p.data,
+      value: Number(p.fechamento)
+    })).filter(p => Number.isFinite(p.value) && p.value > 0);
+  }
+
+  /* Ticker Yahoo de um ativo da carteira (só B3 .SA; renda fixa e afins ficam de fora). */
+  function tickerDoAtivo(ativo) {
+    const codigo = String(ativo.codigo || '').trim().toUpperCase();
+    if (!/^[A-Z0-9]{4,12}$/.test(codigo)) return null;
+    return codigo + '.SA';
+  }
+
+  /* Monta a série histórica do valor da carteira (mesmas quantidades atuais)
+     ao longo do período, usando o fechamento diário de cada ativo no Yahoo. */
+  async function serieCarteira(ativos, range) {
+    const itens = (ativos || [])
+      .map(a => ({ ticker: tickerDoAtivo(a), qtd: Number(a.quantidade) || 0 }))
+      .filter(x => x.ticker && x.qtd > 0);
+    if (!itens.length) return [];
+
+    const buscas = await Promise.allSettled(itens.map(x => yahooChart(x.ticker, range)));
+    const series = itens.map((x, i) => ({
+      ticker: x.ticker,
+      qtd: x.qtd,
+      pontos: buscas[i].status === 'fulfilled' ? buscas[i].value : []
+    }));
+
+    const porData = new Map();
+    series.forEach(s => s.pontos.forEach(p => {
+      if (!porData.has(p.date)) porData.set(p.date, {});
+      porData.get(p.date)[s.ticker] = p.value;
+    }));
+
+    const datas = [...porData.keys()].sort();
+    const ultimo = {};
+    const serie = [];
+    datas.forEach(d => {
+      const mapa = porData.get(d);
+      let valor = 0;
+      let ok = false;
+      series.forEach(s => {
+        if (mapa[s.ticker] != null) ultimo[s.ticker] = mapa[s.ticker];
+        if (ultimo[s.ticker] != null) {
+          valor += s.qtd * ultimo[s.ticker];
+          ok = true;
+        }
+      });
+      if (ok && valor > 0) serie.push({ date: d, value: valor });
+    });
+    return serie;
+  }
+
   function combinarMetalComDolar(metal, dolar) {
     const cambioPorData = new Map(dolar.map(p => [p.date, p.value]));
     let ultimoCambio = null;
@@ -108,9 +166,11 @@
     return serie.length ? serie[serie.length - 1].y : null;
   }
 
-  function criarGraficoPrincipal(datasets) {
+  function criarGraficoPrincipal(datasets, dataInicio, dataFim) {
     const ctx = $('comparacao');
     if (chartPrincipal) chartPrincipal.destroy();
+    const xMin = new Date(`${dataInicio}T12:00:00Z`).getTime();
+    const xMax = new Date(`${dataFim}T12:00:00Z`).getTime();
     chartPrincipal = new Chart(ctx, {
       type: 'line',
       data: { datasets },
@@ -133,6 +193,8 @@
         scales: {
           x: {
             type: 'linear',
+            min: xMin,
+            max: xMax,
             ticks: {
               maxTicksLimit: 8,
               maxRotation: 0,
@@ -208,7 +270,9 @@
         yahooChart('USDBRL=X', range),
         ...ATIVOS.map(a => a.tipo === 'cdi'
           ? buscarCDI(dataConsulta, fim)
-          : yahooChart(a.ticker, range))
+          : a.tipo === 'ifix'
+            ? ifixChart(range === 'max' ? 16 : Number(range.replace('y', '')) || 10)
+            : yahooChart(a.ticker, range))
       ]);
 
       const dolar = resultadosBusca[0].status === 'fulfilled'
@@ -247,8 +311,31 @@
         resultados.push({ id: ativo.id, nome: ativo.nome, valor: valorFinal(pontos) });
       }
 
+      /* Linha "Minha carteira": simula manter as mesmas quantidades atuais
+         desde o início do período, usando o histórico de cada ativo. */
+      const carteira = window.B3 && B3.obterCarteira();
+      if (carteira && Array.isArray(carteira.ativos) && carteira.ativos.length) {
+        try {
+          let serieCar = await serieCarteira(carteira.ativos, range);
+          serieCar = filtrarDesde(serieCar, dataConsulta);
+          if (serieCar.length > 1) {
+            const pontosCar = normalizar(serieCar, valorInicial, dataConsulta);
+            if (pontosCar.length > 1) {
+              datasets.push({
+                label: 'Minha carteira', data: pontosCar,
+                borderColor: CORES.CARTEIRA, backgroundColor: CORES.CARTEIRA,
+                fill: false, parsing: { xAxisKey: 'x', yAxisKey: 'y' }
+              });
+              resultados.push({ id: 'CARTEIRA', nome: 'Minha carteira', valor: valorFinal(pontosCar) });
+            }
+          }
+        } catch (e) {
+          console.warn('Falha ao simular a carteira:', e);
+        }
+      }
+
       if (!datasets.length) throw new Error('Nenhuma série histórica foi retornada para o período selecionado.');
-      criarGraficoPrincipal(datasets);
+      criarGraficoPrincipal(datasets, dataConsulta, fim);
       renderizarTabela(resultados, valorInicial);
       $('avisoDados').classList.remove('aviso-api--visivel');
       $('resultadoPeriodo').textContent = `${resultados.length} ativos · ${dataConsulta} a ${fim}`;
@@ -273,32 +360,57 @@
     });
   }
 
-  function preencherIndicador(id, atual, variacao) {
+  function preencherIndicador(id, atual, variacao, periodo = '5 meses') {
     $(id + 'Valor').textContent = BRL.format(atual);
     const el = $(id + 'Variacao');
-    el.textContent = `${variacao >= 0 ? '▲' : '▼'} ${PCT.format(Math.abs(variacao))} em 5 meses`;
+    el.textContent = `${variacao >= 0 ? '▲' : '▼'} ${PCT.format(Math.abs(variacao))} em ${periodo}`;
     el.classList.toggle('alta', variacao >= 0);
     el.classList.toggle('baixa', variacao < 0);
   }
 
   async function carregarDestaques() {
     try {
-      const [dolar, btc] = await Promise.all([
+      const [dolarR, btcR, ifixR, ibovR] = await Promise.allSettled([
         yahooChart('USDBRL=X', '5mo', '1d'),
-        yahooChart('BTC-USD', '5mo', '1d')
+        yahooChart('BTC-USD', '5mo', '1d'),
+        ifixChart(1),
+        yahooChart('BOVA11.SA', '5mo', '1d')
       ]);
+      const dolar = dolarR.status === 'fulfilled' ? dolarR.value : [];
+      const btc = btcR.status === 'fulfilled' ? btcR.value : [];
+      const ifix = ifixR.status === 'fulfilled' ? ifixR.value : [];
+      const ibov = ibovR.status === 'fulfilled' ? ibovR.value : [];
+
       if (dolar.length > 1) {
         criarMiniGrafico('dolarMini', dolar, '#155eef');
         preencherIndicador('dolar', dolar.at(-1).value, dolar.at(-1).value / dolar[0].value - 1);
+      } else {
+        $('dolarVariacao').textContent = 'Cotação indisponível';
       }
       if (btc.length > 1) {
         criarMiniGrafico('btcMini', btc, '#e39a22');
         preencherIndicador('btc', btc.at(-1).value, btc.at(-1).value / btc[0].value - 1);
+      } else {
+        $('btcVariacao').textContent = 'Cotação indisponível';
+      }
+      if (ifix.length > 1) {
+        criarMiniGrafico('ifixMini', ifix, '#e39a22');
+        preencherIndicador('ifix', ifix.at(-1).value, ifix.at(-1).value / ifix[0].value - 1, '12 meses');
+      } else {
+        $('ifixVariacao').textContent = 'Cotação indisponível';
+      }
+      if (ibov.length > 1) {
+        criarMiniGrafico('ibovMini', ibov, '#155eef');
+        preencherIndicador('ibov', ibov.at(-1).value, ibov.at(-1).value / ibov[0].value - 1);
+      } else {
+        $('ibovVariacao').textContent = 'Cotação indisponível';
       }
     } catch (error) {
       console.warn('Falha ao carregar cards de mercado:', error);
       $('dolarVariacao').textContent = 'Cotação indisponível';
       $('btcVariacao').textContent = 'Cotação indisponível';
+      $('ifixVariacao').textContent = 'Cotação indisponível';
+      $('ibovVariacao').textContent = 'Cotação indisponível';
     }
   }
 
