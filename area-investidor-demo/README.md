@@ -12,24 +12,38 @@ Projeto **separado** dos HTMLs originais salvos na pasta acima. Reproduz, em HTM
 
 ## Como funciona a autenticação
 
-O navegador **nunca** recebe o token de acesso. O fluxo acontece no `server.js`:
+O navegador **nunca** recebe o token de acesso. O fluxo acontece no servidor Express (`src/services/b2c.js`):
 
 1. `POST /api/login` recebe `{ cpf, senha }` do Login 2.
-2. O servidor abre uma instância **headless do Google Chrome** (sem janela visível) na página de login do Azure AD B2C da B3, com PKCE e `doc_hint=<CPF>`.
-3. Dentro dessa página, o SDK antifraude da B3 (Transmit Security) gera o `session_token`. O servidor então preenche CPF + senha e envia o `SelfAsserted` **no mesmo contexto do navegador** — é isso que evita o erro `AADB2C90075` no passo `REST-ClientTriggerAction`.
-4. O servidor captura o `code` do redirecionamento para o site oficial antes de carregá-lo e troca o `code` pelo `access_token` no endpoint `token` do B2C.
-5. O `access_token` fica **somente em memória**, associado a um cookie de sessão `HttpOnly` (`b3i_sessao`).
-6. `GET /api/carteira` e `GET /api/ativos` consultam a API real da B3 com `Authorization: Bearer <token>` e devolvem JSON já normalizado.
-7. `POST /api/logout` apaga a sessão do servidor e o cookie.
+2. O servidor lê `https://www.investidor.b3.com.br/assets/environment.json` — o mesmo arquivo que a primeira tela da B3 carrega — para obter o `b2cClientId`, os endpoints, o escopo e a política do B2C. Nada disso fica fixo no código.
+3. O servidor abre uma instância **headless do Google Chrome** (sem janela visível) na página de login do Azure AD B2C da B3, com PKCE e `doc_hint=<CPF>`.
+4. Dentro dessa página, o SDK antifraude da B3 (Transmit Security) gera o `session_token`. O servidor então preenche CPF + senha e envia o `SelfAsserted` **no mesmo contexto do navegador** — é isso que evita o erro `AADB2C90075` no passo `REST-ClientTriggerAction`.
+5. O servidor captura o `code` do redirecionamento para o site oficial antes de carregá-lo e troca o `code` pelo `access_token` no endpoint `token` do B2C.
+6. O `access_token` fica **somente em memória**, associado a um cookie de sessão `HttpOnly` (`b3i_sessao`).
+7. `GET /api/carteira` e `GET /api/ativos` consultam a API real da B3 com `Authorization: Bearer <token>` e devolvem JSON já normalizado.
+8. `POST /api/logout` apaga a sessão do servidor e o cookie.
+
+A configuração do B2C é descoberta em tempo de execução e mantida em cache por 1 hora. O Cloudflare da B3 bloqueia o cliente HTTP padrão do Node, então a leitura usa o `curl` como fallback. Para pular a descoberta (ou usar outro ambiente), defina as variáveis:
+
+```bash
+B3_CLIENT_ID=<client_id>          # dispensa a descoberta por completo
+B3_B2C_LOGIN_ENDPOINT=<url>
+B3_B2C_TOKEN_ENDPOINT=<url>
+B3_B2C_POLICY=<policy>
+B3_B2C_SCOPE=<scope>
+B3_REDIRECT_URI=<url>
+B3_AMBIENTE_URL=<url do environment.json>
+```
 
 A senha é usada uma única vez, dentro do processo do Chrome, e não é gravada em disco, em log ou em `sessionStorage`. O Chrome é encerrado ao fim de cada tentativa de login.
 
 ## Como executar
 
-Requer **Node.js 22+** (usa `fetch` e `WebSocket` nativos) e **Google Chrome ou Chromium** instalados (o login é feito em um Chrome headless). Sem dependências npm:
+Requer **Node.js 22+** (usa `fetch` e `WebSocket` nativos) e **Google Chrome ou Chromium** instalados (o login é feito em um Chrome headless). O servidor HTTP usa **Express**:
 
 ```bash
 cd area-investidor-demo
+npm install
 npm start          # ou: node server.js
 ```
 
@@ -59,6 +73,17 @@ B3_FIXTURES=1 node server.js
 
 Nesse modo `POST /api/login` aceita qualquer senha e `/api/carteira` e `/api/ativos` devolvem fixtures de `testes/fixtures/`. **O modo normal (sem a variável) usa exclusivamente a API real.** As fixtures nunca são usadas no fluxo padrão.
 
+## Testes automatizados
+
+Os testes usam o runner nativo do Node (`node:test`) e não precisam de Chrome nem de credenciais:
+
+```bash
+npm test
+```
+
+- `testes/servidor.integracao.test.js` sobe o servidor em uma porta livre com `B3_FIXTURES=1` e valida o contrato HTTP completo (rotas, login, sessão, cookies, 404/405, limite de tentativas e proxies de mercado).
+- `testes/unidades.test.js` cobre as funções extraídas na refatoração: números/CPF, claims do id_token, classificação de ativos, sessões, rate limit, cache de mercado, cliente da B3 e o mapeamento de erros das rotas.
+
 ## Rotas
 
 | Rota | Conteúdo |
@@ -66,25 +91,28 @@ Nesse modo `POST /api/login` aceita qualquer senha e `/api/carteira` e `/api/ati
 | `/login` | Login 1 — formulário de CPF |
 | `/login2?doc_hint=…&…` | Login 2 — senha (CPF lido de `doc_hint`) |
 | `/minha-carteira/visao-geral/produto` | Carteira com gráficos e tabela |
+| `/estatisticas` | Página de estatísticas e comparação de séries |
+| `/mapa` | Mapa de calor do mercado |
+| `GET /api/configuracao-login` | Parâmetros públicos do B2C para o Login 1 (sem token) |
 | `POST /api/login` | Autentica na B3 e cria a sessão (cookie `HttpOnly`) |
 | `POST /api/logout` | Encerra a sessão |
 | `GET /api/sessao` | Informa se há sessão ativa (sem expor o token) |
 | `GET /api/carteira` | Resumo e distribuições reais da carteira |
 | `GET /api/ativos` | Posições reais da carteira |
 
-O `server.js` também serve arquivos estáticos e redireciona `/` para `/login`.
+O app Express também serve os arquivos estáticos e redireciona `/` para `/login`.
 
 ## Fluxo de URLs
 
-O Login 1 monta a URL do Login 2 imitando o redirect de autenticação da B3:
+O Login 1 pede os parâmetros públicos atuais em `GET /api/configuracao-login` (que responde com o `client_id`, a política, o escopo e o `redirect_uri` lidos do ambiente da B3) e monta a URL do Login 2 imitando o redirect de autenticação:
 
 ```
-/login2/?p=B2C_1A_SIGN_IN
-        &client_id=711b0677-3672-4464-b183-76734fb21907
+/login2/?p=<policy>
+        &client_id=<client_id atual da B3>
         &response_type=code id_token
-        &redirect_uri=https://www.investidor.b3.com.br
+        &redirect_uri=<redirect_uri>
         &response_mode=query
-        &scope=openid https://b3Investidor.onmicrosoft.com/.../Read.All
+        &scope=<scope>
         &prompt=login
         &state=…
         &nonce=…
@@ -94,30 +122,44 @@ O Login 1 monta a URL do Login 2 imitando o redirect de autenticação da B3:
         &doc_hint=12345678909
 ```
 
-O Login 2 lê `doc_hint`, formata o CPF (`123.456.789-09`) e envia CPF + senha para `POST /api/login`. A sessão válida é a do servidor (cookie `HttpOnly`); a carteira redireciona para o login quando não há sessão.
+Nenhum desses valores do B2C fica fixo no JavaScript. O Login 2 lê `doc_hint`, formata o CPF (`123.456.789-09`) e envia CPF + senha para `POST /api/login`. A sessão válida é a do servidor (cookie `HttpOnly`); a carteira redireciona para o login quando não há sessão.
 
 ## Estrutura
 
 ```
 area-investidor-demo/
-├── index.html                     redireciona para /login
-├── server.js                      servidor HTTP + autenticação B2C + proxy da API
+├── server.js                      ponto de entrada (carrega config e sobe o Express)
+├── src/
+│   ├── app.js                     fábrica do app Express, serviços e middleware de erro
+│   ├── config.js                  constantes, rotas, prazos e variáveis de ambiente
+│   ├── errors.js                  ErroLogin, ErroApi e ErroRequisicao
+│   ├── domain/ativos.js           normalização e classificação de ativos
+│   ├── lib/                       HTTP, cookies, números e claims do id_token
+│   ├── middleware/rate-limit.js   limite de tentativas de login por IP
+│   ├── routes/api.js              rotas /api/* e tradução de erros
+│   ├── routes/paginas.js          páginas, redirects, estáticos e 404
+│   └── services/
+│       ├── b2c.js                 login no Azure AD B2C via Chrome headless
+│       ├── b3-ambiente.js         descoberta e cache do environment.json da B3
+│       ├── chrome.js              cliente CDP e utilidades do Chrome
+│       ├── b3-client.js           cliente autenticado da API da B3
+│       ├── b3-dados.js            montagem da carteira, cache e fixtures
+│       ├── mercado.js             proxies Yahoo/IFIX/CDI com cache
+│       └── sessions.js            sessões em memória
 ├── package.json
 ├── README.md
 ├── testes/
-│   └── fixtures/                  dados apenas para B3_FIXTURES=1
-│       ├── carteira.json
-│       └── ativos.json
+│   ├── fixtures/                  dados apenas para B3_FIXTURES=1
+│   ├── servidor.integracao.test.js
+│   └── unidades.test.js
 ├── assets/
-│   ├── css/estilo.css
+│   ├── css/
 │   ├── favicon.svg
 │   └── js/
-│       ├── comum.js               máscaras, CPF, sessão, gráfico de pizza SVG
-│       ├── login.js
-│       ├── login2.js
-│       └── carteira.js
 ├── login/index.html
 ├── login2/index.html
+├── estatisticas/index.html
+├── mapa/index.html
 └── minha-carteira/visao-geral/produto/index.html
 ```
 

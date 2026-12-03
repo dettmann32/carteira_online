@@ -47,22 +47,45 @@
   }
 
   /**
-   * Monta a URL do Login2 imitando o redirect de autenticação da B3.
-   * O CPF vai em doc_hint, exatamente como no fluxo real.
+   * Pede ao servidor os parâmetros públicos do B2C da B3. O `client_id` é
+   * lido do ambiente oficial da B3 (assets/environment.json) a cada sessão
+   * e nunca fica fixo no JavaScript.
    */
-  function montarUrlLogin2(cpf) {
-    var parametros = new URLSearchParams();
+  function carregarConfiguracaoLogin() {
+    return fetch('../api/configuracao-login', {
+      method: 'GET',
+      credentials: 'same-origin',
+      headers: { Accept: 'application/json' }
+    })
+      .then(function (resposta) {
+        if (!resposta.ok) return null;
+        return resposta.json().catch(function () {
+          return null;
+        });
+      })
+      .catch(function () {
+        return null;
+      });
+  }
 
-    parametros.set('p', 'B2C_1A_SIGN_IN');
-    parametros.set('client_id', '711b0677-3672-4464-b183-76734fb21907');
-    parametros.set('response_type', 'code id_token');
-    parametros.set('redirect_uri', 'https://www.investidor.b3.com.br');
-    parametros.set('response_mode', 'query');
-    parametros.set(
-      'scope',
-      'openid https://b3Investidor.onmicrosoft.com/802348e6-6f23-4d99-9445-45836861cdf4/Read.All'
-    );
-    parametros.set('prompt', 'login');
+  /**
+   * Monta a URL do Login2 imitando o redirect de autenticação da B3.
+   * O CPF vai em doc_hint, exatamente como no fluxo real. Os parâmetros do
+   * B2C vêm do servidor; se ele não responder, o Login2 ainda funciona
+   * porque só precisa de doc_hint.
+   */
+  function montarUrlLogin2(cpf, configuracao) {
+    var parametros = new URLSearchParams();
+    var cfg = configuracao || {};
+
+    if (cfg.p) parametros.set('p', cfg.p);
+    if (cfg.client_id) parametros.set('client_id', cfg.client_id);
+    if (cfg.response_type) parametros.set('response_type', cfg.response_type);
+    if (cfg.redirect_uri) parametros.set('redirect_uri', cfg.redirect_uri);
+    if (cfg.response_mode) parametros.set('response_mode', cfg.response_mode);
+    if (cfg.scope) parametros.set('scope', cfg.scope);
+    if (cfg.prompt) parametros.set('prompt', cfg.prompt);
+
     parametros.set('state', aleatorioBase64Url(24));
     parametros.set('nonce', aleatorioBase64Url(24));
     parametros.set('code_challenge', aleatorioBase64Url(32));
@@ -108,7 +131,9 @@
     botao.disabled = true;
     botao.textContent = 'Redirecionando…';
 
-    window.location.href = montarUrlLogin2(digitos);
+    carregarConfiguracaoLogin().then(function (configuracao) {
+      window.location.href = montarUrlLogin2(digitos, configuracao);
+    });
   });
 
   botaoDemo.addEventListener('click', function () {
