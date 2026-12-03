@@ -57,6 +57,8 @@ const ROTAS = Object.freeze({
   '/minha-carteira/visao-geral/produto/': 'minha-carteira/visao-geral/produto/index.html',
   '/estatisticas': 'estatisticas/index.html',
   '/estatisticas/': 'estatisticas/index.html',
+  '/proventos': 'proventos/index.html',
+  '/proventos/': 'proventos/index.html',
   '/mapa': 'mapa/index.html',
   '/mapa/': 'mapa/index.html'
 });
@@ -77,6 +79,7 @@ const DIRETORIOS_ESTATICOS = Object.freeze([
   'login2',
   'minha-carteira',
   'estatisticas',
+  'proventos',
   'mapa'
 ]);
 

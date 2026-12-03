@@ -1,0 +1,124 @@
+/* Proventos — complementa assets/css/estilo.css */
+.proventos { padding-top: 30px; }
+
+.resumo-proventos {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 12px;
+  margin-bottom: 18px;
+}
+
+.cartao-resumo-total {
+  background: var(--branco);
+  border: 1px solid var(--borda);
+  border-radius: var(--raio);
+  box-shadow: var(--sombra);
+  padding: 16px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.cartao-resumo-total .cartao-resumo__info {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+}
+
+.cartao-resumo-total .cartao-resumo__rotulo {
+  font-size: 12px;
+  color: var(--texto-suave);
+  font-weight: 600;
+}
+
+.cartao-resumo-total .cartao-resumo__valor {
+  font-size: 22px;
+  font-weight: 800;
+  letter-spacing: -0.4px;
+  font-variant-numeric: tabular-nums;
+  color: var(--texto);
+}
+
+.cartao-resumo-total .cartao-resumo__periodo {
+  font-size: 11px;
+  color: var(--texto-suave);
+}
+
+.grade-graficos {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(420px, 1fr));
+  gap: 16px;
+}
+
+.grafico-colunas,
+.grafico-pizza {
+  background: var(--branco);
+  border: 1px solid var(--borda);
+  border-radius: var(--raio);
+  box-shadow: var(--sombra);
+  display: flex;
+  flex-direction: column;
+}
+
+.grafico-colunas .cartao__topo,
+.grafico-pizza .cartao__topo {
+  padding: 18px 20px 10px;
+  border-bottom: 1px solid var(--borda);
+}
+
+.grafico-colunas .cartao__topo h2,
+.grafico-pizza .cartao__topo h2 {
+  margin: 0 0 4px;
+  font-size: 17px;
+}
+
+.grafico-colunas .cartao__topo p,
+.grafico-pizza .cartao__topo p {
+  margin: 0;
+  color: var(--texto-suave);
+  font-size: 12.5px;
+}
+
+.grafico-envoltorio {
+  position: relative;
+  height: 300px;
+  padding: 14px 20px 20px;
+  min-width: 0;
+}
+
+.grafico-envoltorio--pizza {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  height: 340px;
+}
+
+.grafico-envoltorio canvas {
+  width: 100% !important;
+  height: 100% !important;
+}
+
+.estado-vazio {
+  text-align: center;
+  color: var(--texto-suave);
+  padding: 40px;
+  font-size: 13px;
+}
+
+.aviso-api--visivel {
+  margin: 0 0 14px;
+  padding: 10px 14px;
+  border-radius: 9px;
+  background: var(--vermelho-claro);
+  color: var(--vermelho);
+  font-size: 13px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+@media (max-width: 760px) {
+  .grade-graficos { grid-template-columns: 1fr; }
+  .grafico-envoltorio--pizza { height: 300px; }
+}

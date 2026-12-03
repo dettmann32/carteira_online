@@ -2,6 +2,7 @@
 
 const express = require('express');
 const { ErroApi, ErroLogin, ErroRequisicao } = require('../errors');
+const { criarClienteB3 } = require('../services/b3-client');
 const {
   lerCookies,
   cookieSessao,
@@ -296,6 +297,71 @@ function criarRotasApi({
       caminho,
       asyncHandler((requisicao, resposta) =>
         tratarDados(requisicao, resposta, 'ativos')
+      )
+    );
+    router.all(caminho, (requisicao, resposta) =>
+      metodoNaoPermitido(resposta, 'GET, HEAD')
+    );
+  }
+
+  /*
+   * Proventos da B3 — espelha endpoints do grupo
+   * negocio-eventosprovisionados (resumo mensal e extrato por ativo).
+   * Exigem sessão autenticada; o token da sessão é repassado à API da B3.
+   */
+  const CAMINHO_RESUMO_B3 =
+    '/negocio-eventosprovisionados/api/extrato-eventos-provisionados/v1/proventos/investidor/resumo';
+  const CAMINHO_EXTRATO_B3 =
+    '/negocio-eventosprovisionados/api/extrato-eventos-provisionados/v1/proventos/investidor';
+
+  function mesAnoDaRequisicao(requisicao) {
+    const mes = Number.parseInt(requisicao.query.mes, 10) || 12;
+    const ano = Number.parseInt(requisicao.query.ano, 10) || 2026;
+    if (!Number.isFinite(mes) || mes < 1 || mes > 12 || !Number.isFinite(ano) || ano < 1900) {
+      throw new ErroRequisicao('parametros_invalidos', 'Informe mes (1-12) e ano validos.');
+    }
+    return { mes, ano };
+  }
+
+  async function consultarProventos(requisicao, resposta, caminhoB3) {
+    const sessao = obterSessao(requisicao);
+
+    if (!sessao) {
+      enviarJson(resposta, 401, {
+        erro: 'nao_autenticado',
+        mensagem: 'Sessão expirada ou inexistente. Entre novamente com CPF e senha.'
+      });
+      return;
+    }
+
+    try {
+      const { mes, ano } = mesAnoDaRequisicao(requisicao);
+      const parametros = new URLSearchParams({ agrupamento: '1', mes: String(mes), ano: String(ano) });
+      const cliente = criarClienteB3({ config });
+      const dados = await cliente.apiB3(caminhoB3 + '?' + parametros.toString(), sessao.token);
+      enviarJson(resposta, 200, dados);
+    } catch (erro) {
+      responderErroMercado(resposta, erro);
+    }
+  }
+
+  for (const caminho of ['/proventos/resumo', '/proventos/resumo/']) {
+    router.get(
+      caminho,
+      asyncHandler((requisicao, resposta) =>
+        consultarProventos(requisicao, resposta, CAMINHO_RESUMO_B3)
+      )
+    );
+    router.all(caminho, (requisicao, resposta) =>
+      metodoNaoPermitido(resposta, 'GET, HEAD')
+    );
+  }
+
+  for (const caminho of ['/proventos/extrato', '/proventos/extrato/']) {
+    router.get(
+      caminho,
+      asyncHandler((requisicao, resposta) =>
+        consultarProventos(requisicao, resposta, CAMINHO_EXTRATO_B3)
       )
     );
     router.all(caminho, (requisicao, resposta) =>

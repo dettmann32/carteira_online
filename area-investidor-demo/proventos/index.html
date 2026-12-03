@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Proventos | Área do Investidor</title>
+  <link rel="icon" href="../../../assets/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="../../../assets/css/estilo.css" />
+  <link rel="stylesheet" href="../../../assets/css/proventos.css" />
+</head>
+<body>
+  <header class="topo app-topo">
+    <div class="topo__conteudo">
+      <a class="marca" href="./">
+        <span class="marca__logo">B3</span>
+        <span class="marca__nome"><strong>Área do Investidor</strong><span>Mercado financeiro</span></span>
+      </a>
+      <nav class="app-topo__nav" aria-label="Navegação principal">
+        <a class="aba" href="/minha-carteira/visao-geral/produto/">Minha carteira</a>
+        <a class="aba" href="/estatisticas/" aria-current="page">Estatísticas</a>
+        <a class="aba" href="/mapa/">Mapa de calor</a>
+        <a class="aba aba--ativa" href="/proventos/" aria-current="page">Proventos</a>
+        <a class="aba" href="#" data-recurso="Extratos">Extratos</a>
+        <a class="aba" href="#" data-recurso="Relatórios">Relatórios</a>
+      </nav>
+      <div class="usuario">
+        <span class="usuario__avatar">I</span>
+        <span class="usuario__info"><strong>Investidor</strong><span>Área pessoal</span></span>
+      </div>
+    </div>
+  </header>
+
+  <main class="conteudo proventos">
+    <section class="cabecalho-pagina">
+      <div>
+        <h1>Proventos</h1>
+        <p>Dividendos, JCP e rendimentos recebidos e a receber nos últimos 12 meses. Dados da B3.</p>
+      </div>
+      <span class="chip-data"><span class="status-ponto"></span> <strong id="atualizadoEm">Atualizando…</strong></span>
+    </section>
+
+    <div class="aviso-api aviso-api--visivel" id="avisoErro" role="alert" hidden>
+      <span>⚠</span><span id="avisoErroTexto">Não foi possível carregar os proventos.</span>
+    </div>
+
+    <section class="resumo-proventos" aria-label="Resumo dos proventos">
+      <div class="cartao cartao-resumo-total">
+        <div class="cartao-resumo__info">
+          <span class="cartao-resumo__rotulo">Total em 12 meses</span>
+          <strong class="cartao-resumo__valor" id="total12Meses">—</strong>
+        </div>
+        <span class="cartao-resumo__periodo">recebidos + a receber · Dez/25 a Nov/26</span>
+      </div>
+      <div class="cartao cartao-resumo-total">
+        <div class="cartao-resumo__info">
+          <span class="cartao-resumo__rotulo">Já recebidos</span>
+          <strong class="cartao-resumo__valor" id="totalRecebidos">—</strong>
+        </div>
+      </div>
+      <div class="cartao cartao-resumo-total">
+        <div class="cartao-resumo__info">
+          <span class="cartao-resumo__rotulo">A receber</span>
+          <strong class="cartao-resumo__valor" id="totalAReceber">—</strong>
+        </div>
+      </div>
+    </section>
+
+    <div class="grade-graficos">
+      <section class="cartao grafico-colunas">
+        <div class="cartao__topo">
+          <h2>Proventos por mês</h2>
+          <p>Valor somado de cada mês dos últimos 12 meses.</p>
+        </div>
+        <div class="grafico-envoltorio">
+          <canvas id="graficoColunas" aria-label="Proventos por mês nos últimos 12 meses"></canvas>
+        </div>
+      </section>
+
+      <section class="cartao grafico-pizza">
+        <div class="cartao__topo">
+          <h2>Dividendos por ativo</h2>
+          <p>Participação de cada ativo nos proventos pagos no período.</p>
+        </div>
+        <div class="grafico-envoltorio grafico-envoltorio--pizza">
+          <canvas id="graficoPizza" aria-label="Distribuição de proventos por ativo"></canvas>
+          <p id="estadoVazioPizza" class="estado-vazio">Sem dados de proventos por ativo no período.</p>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <footer class="rodape-app">Área do Investidor · Painel demonstrativo de mercado</footer>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
+  <script src="../assets/js/comum.js"></script>
+  <script src="../assets/js/proventos.js"></script>
+</body>
+</html>
