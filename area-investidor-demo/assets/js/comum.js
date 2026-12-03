@@ -9,6 +9,18 @@
   var CHAVE_CPF = 'b3.area-investidor.ultimo-cpf';
   var CHAVE_CARTEIRA = 'b3.area-investidor.carteira';
 
+  /* Versões antigas gravavam CPF e carteira no localStorage (permanente).
+     Ao carregar, apaga esses resíduos e passa a usar sessionStorage, que
+     some quando a aba é fechada. */
+  function limparDadosAntigos() {
+    try {
+      global.localStorage.removeItem(CHAVE_CPF);
+      global.localStorage.removeItem(CHAVE_CARTEIRA);
+    } catch (e) {
+      /* storage indisponível */
+    }
+  }
+
   var CORES = [
     '#0033a0',
     '#0f7bd7',
@@ -128,7 +140,7 @@
 
   function lembrarCPF(cpf) {
     try {
-      global.localStorage.setItem(CHAVE_CPF, somenteDigitos(cpf));
+      global.sessionStorage.setItem(CHAVE_CPF, somenteDigitos(cpf));
     } catch (e) {
       /* ignora */
     }
@@ -136,7 +148,7 @@
 
   function cpfLembrado() {
     try {
-      return global.localStorage.getItem(CHAVE_CPF) || '';
+      return global.sessionStorage.getItem(CHAVE_CPF) || '';
     } catch (e) {
       return '';
     }
@@ -146,7 +158,7 @@
 
   function salvarCarteira(dados) {
     try {
-      global.localStorage.setItem(CHAVE_CARTEIRA, JSON.stringify(dados));
+      global.sessionStorage.setItem(CHAVE_CARTEIRA, JSON.stringify(dados));
     } catch (e) {
       /* modo privado / storage cheio */
     }
@@ -154,7 +166,7 @@
 
   function obterCarteira() {
     try {
-      var bruto = global.localStorage.getItem(CHAVE_CARTEIRA);
+      var bruto = global.sessionStorage.getItem(CHAVE_CARTEIRA);
       return bruto ? JSON.parse(bruto) : null;
     } catch (e) {
       return null;
@@ -163,7 +175,7 @@
 
   function limparCarteira() {
     try {
-      global.localStorage.removeItem(CHAVE_CARTEIRA);
+      global.sessionStorage.removeItem(CHAVE_CARTEIRA);
     } catch (e) {
       /* ignora */
     }
@@ -449,6 +461,8 @@
   }
 
   /* ------------------------------------------------------------------ expor */
+
+  limparDadosAntigos();
 
   global.B3 = {
     CORES: CORES,

@@ -184,7 +184,7 @@ A página `/estatisticas` usa fontes públicas via proxy do servidor (`/api/merc
 
 ### Simulação "Minha carteira"
 
-A carteira inteira (resumo + ativos) é salva em `localStorage` (`b3.area-investidor.carteira`) sempre que a página Minha Carteira carrega. Na página Estatísticas, o gráfico "Quanto teria rendido?" ganha a linha **Minha carteira**, que simula manter as **mesmas quantidades atuais** desde o início do período: para cada data, soma `quantidade × fechamento` de cada ativo (ticker `.SA` no Yahoo) e normaliza para o valor inicial escolhido. Ativos sem ticker (renda fixa, fundos) ficam de fora da simulação.
+A carteira inteira (resumo + ativos) é salva em `sessionStorage` (`b3.area-investidor.carteira`) sempre que a página Minha Carteira carrega e some quando a aba é fechada. O mesmo vale para o último CPF usado (`b3.area-investidor.ultimo-cpf`): nada de CPF ou carteira fica no `localStorage`. Na página Estatísticas, o gráfico "Quanto teria rendido?" ganha a linha **Minha carteira**, que simula manter as **mesmas quantidades atuais** desde o início do período: para cada data, soma `quantidade × fechamento` de cada ativo (ticker `.SA` no Yahoo) e normaliza para o valor inicial escolhido. Ativos sem ticker (renda fixa, fundos) ficam de fora da simulação.
 
 ## Recursos da carteira
 
