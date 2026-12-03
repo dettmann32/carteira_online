@@ -5,7 +5,7 @@
 set -euo pipefail
 
 REPO_URL="https://github.com/dettmann32/carteira_online.git"
-PROJECT_DIR="$HOME/carteira_online"
+PROJECT_DIR="./carteira_online"
 PORT=3000
 URL="http://localhost:$PORT/minha-carteira/visao-geral/produto/"
 
