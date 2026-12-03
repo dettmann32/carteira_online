@@ -396,19 +396,16 @@
         var precoAtual = Number(ativo.precoAtual || 0);
         var codigo = String(ativo.codigo || '');
         var nome = String(ativo.nome || '');
-        var rotulo = codigo && codigo.length <= 18 ? codigo : (nome || codigo);
-        var sub = nome && nome !== rotulo ? nome : '';
+        var codigoCurto = codigo ? encurtar(codigo, 18) : '';
 
         return (
           '<tr>' +
           '<td>' +
           '<div class="ativo-celula">' +
-          '<a href="' + escapar(linkDoAtivo(ativo)) + '" target="_blank">' +
-          '<span class="ativo-celula__codigo">' + escapar(rotulo) + '</span>' +
+          '<span class="ativo-celula__codigo">' + escapar(codigoCurto || '—') + '</span>' +
+          '<a class="ativo-celula__nome" href="' + escapar(linkDoAtivo(ativo)) + '" target="_blank" rel="noopener">' +
+          escapar(encurtar(nome || codigo || '—', 42)) +
           '</a>' +
-          (sub
-            ? '<span class="ativo-celula__nome">' + escapar(encurtar(sub, 42)) + '</span>'
-            : '') +
           '</div>' +
           '</td>' +
           '<td><span class="tag">' + escapar(ativo.tipoAtivo || ativo.classe || '—') + '</span></td>' +

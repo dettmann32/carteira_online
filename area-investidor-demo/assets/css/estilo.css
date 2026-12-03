@@ -791,11 +791,12 @@ button { cursor: pointer; }
 
 .tabela .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
 
-.ativo-celula { display: flex; align-items: center; gap: 10px; }
+.ativo-celula { display: flex; align-items: center; gap: 10px; min-width: 0; }
 .ativo-celula__codigo {
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  flex: 0 0 auto;
   min-width: 54px;
   padding: 4px 8px;
   border-radius: 6px;
@@ -805,7 +806,14 @@ button { cursor: pointer; }
   font-size: 11.5px;
   letter-spacing: 0.03em;
 }
-.ativo-celula__nome { font-weight: 600; }
+.ativo-celula__nome {
+  font-weight: 600;
+  min-width: 0;
+  max-width: 220px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .ativo-celula__sub { display: block; font-weight: 400; font-size: 11.5px; color: var(--texto-suave); }
 
 .tag {

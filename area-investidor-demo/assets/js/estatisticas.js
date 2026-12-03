@@ -409,7 +409,18 @@
       /* Linhas da carteira (opções marcadas): simulam manter as mesmas
          quantidades atuais desde o início do período. */
       const opcoesSeries = lerSeriesDosInputs();
-      const carteira = window.B3 && B3.obterCarteira();
+      let carteira = window.B3 && B3.obterCarteira();
+      if ((!carteira || !Array.isArray(carteira.ativos) || !carteira.ativos.length)
+        && window.B3 && B3.carregarDados) {
+        try {
+          const dados = await B3.carregarDados();
+          const ativosCarteira = (dados.ativos && dados.ativos.ativos) || [];
+          if (ativosCarteira.length) {
+            carteira = { carteira: dados.carteira, ativos: ativosCarteira };
+            B3.salvarCarteira(carteira);
+          }
+        } catch (e) { /* sem sessão válida: segue sem as séries da carteira */ }
+      }
       if (carteira && Array.isArray(carteira.ativos) && carteira.ativos.length) {
         const grupos = [];
         if (opcoesSeries.carteira) {
