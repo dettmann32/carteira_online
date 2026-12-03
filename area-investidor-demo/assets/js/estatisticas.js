@@ -13,22 +13,46 @@
     CARTEIRA: '#111827', ACOES: '#2563eb', FIIS: '#16a34a'
   };
 
-  const CHAVE_SERIES = 'b3.estatisticas.series';
-  const SERIES_PADRAO = { carteira: true, acoes: false, fiis: false };
+  const CHAVE_CONTROLES = 'b3.estatisticas.controles';
+  const CONTROLES_PADRAO = {
+    valorInicial: 10000,
+    periodo: '5y',
+    dataInicial: '',
+    series: { carteira: true, acoes: false, fiis: false }
+  };
 
-  function lerSeriesOpcoes() {
+  function lerControles() {
+    const padrao = {
+      valorInicial: CONTROLES_PADRAO.valorInicial,
+      periodo: CONTROLES_PADRAO.periodo,
+      dataInicial: CONTROLES_PADRAO.dataInicial,
+      series: Object.assign({}, CONTROLES_PADRAO.series)
+    };
     try {
-      const bruto = localStorage.getItem(CHAVE_SERIES);
-      if (!bruto) return Object.assign({}, SERIES_PADRAO);
-      return Object.assign({}, SERIES_PADRAO, JSON.parse(bruto));
-    } catch (e) {
-      return Object.assign({}, SERIES_PADRAO);
-    }
+      const bruto = localStorage.getItem(CHAVE_CONTROLES);
+      if (bruto) {
+        const salvo = JSON.parse(bruto);
+        return Object.assign(padrao, salvo, {
+          series: Object.assign({}, CONTROLES_PADRAO.series, salvo.series || {})
+        });
+      }
+      /* migra do formato antigo (só as séries) */
+      const seriesAntigo = localStorage.getItem('b3.estatisticas.series');
+      if (seriesAntigo) {
+        padrao.series = Object.assign(padrao.series, JSON.parse(seriesAntigo));
+      }
+    } catch (e) { /* ignora */ }
+    return padrao;
   }
 
-  function salvarSeriesOpcoes(opcoes) {
+  function salvarControles() {
     try {
-      localStorage.setItem(CHAVE_SERIES, JSON.stringify(opcoes));
+      localStorage.setItem(CHAVE_CONTROLES, JSON.stringify({
+        valorInicial: $('valorInicial').value,
+        periodo: $('periodo').value,
+        dataInicial: $('dataInicial').value,
+        series: lerSeriesDosInputs()
+      }));
     } catch (e) { /* ignora */ }
   }
 
@@ -44,6 +68,15 @@
     $('serieCarteira').checked = !!opcoes.carteira;
     $('serieAcoes').checked = !!opcoes.acoes;
     $('serieFiis').checked = !!opcoes.fiis;
+  }
+
+  function aplicarControles(controles) {
+    if (controles.valorInicial != null && controles.valorInicial !== '') {
+      $('valorInicial').value = controles.valorInicial;
+    }
+    if (controles.periodo) $('periodo').value = controles.periodo;
+    if (controles.dataInicial) $('dataInicial').value = controles.dataInicial;
+    aplicarSeriesNosInputs(controles.series || {});
   }
   const ATIVOS = [
     { id: 'BOVA11', nome: 'BOVA11', tipo: 'yahoo', ticker: 'BOVA11.SA' },
@@ -467,6 +500,8 @@
     }
   }
 
+  $('valorInicial').addEventListener('change', salvarControles);
+  $('dataInicial').addEventListener('change', salvarControles);
   $('periodo').addEventListener('change', () => {
     const anos = $('periodo').value;
     if (anos !== 'max') {
@@ -474,13 +509,14 @@
       d.setFullYear(d.getFullYear() - Number(anos.replace('y', '')));
       $('dataInicial').value = dataISO(d);
     }
+    salvarControles();
   });
   $('atualizarGrafico').addEventListener('click', carregarComparacao);
 
-  aplicarSeriesNosInputs(lerSeriesOpcoes());
+  aplicarControles(lerControles());
   ['serieCarteira', 'serieAcoes', 'serieFiis'].forEach(id => {
     $(id).addEventListener('change', () => {
-      salvarSeriesOpcoes(lerSeriesDosInputs());
+      salvarControles();
       carregarComparacao();
     });
   });
