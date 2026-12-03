@@ -496,18 +496,20 @@
 
   async function carregarDestaques() {
     try {
-      const [dolarR, btcR, ifixR, ibovR, ivvb11R] = await Promise.allSettled([
+      const [dolarR, btcR, ifixR, ibovR, ivvb11R, ouroR] = await Promise.allSettled([
         yahooChart('USDBRL=X', '5mo', '1d'),
         yahooChart('BTC-USD', '5mo', '1d'),
         ifixChart(1),
         yahooChart('BOVA11.SA', '5mo', '1d'),
-        yahooChart('IVVB11.SA', '5mo', '1d')
+        yahooChart('IVVB11.SA', '5mo', '1d'),
+        yahooChart('GC=F', '5mo', '1d')
       ]);
       const dolar = dolarR.status === 'fulfilled' ? dolarR.value : [];
       const btc = btcR.status === 'fulfilled' ? btcR.value : [];
       const ifix = ifixR.status === 'fulfilled' ? ifixR.value : [];
       const ibov = ibovR.status === 'fulfilled' ? ibovR.value : [];
       const ivvb11 = ivvb11R.status === 'fulfilled' ? ivvb11R.value : [];
+      const ouro = ouroR.status === 'fulfilled' ? ouroR.value : [];
 
       if (dolar.length > 1) {
         criarMiniGrafico('dolarMini', dolar, '#155eef');
@@ -539,6 +541,28 @@
       } else {
         $('ivvb11Variacao').textContent = 'Cotação indisponível';
       }
+      if (ouro.length > 1 && dolar.length > 1) {
+        const lastDolar = dolar.find(p => p.date === ouro.at(-1).date) || dolar.at(-1);
+        const ouroBrl = ouro.map(p => {
+          const d = dolar.find(x => x.date === p.date);
+          return d ? { date: p.date, value: p.value * d.value } : null;
+        }).filter(Boolean);
+        criarMiniGrafico('ouroMini', ouroBrl.length > 1 ? ouroBrl : ouro, '#b58a22');
+        const ouroUsd = ouro.at(-1).value;
+        const ouroBrlVal = ouroBrl.length ? ouroBrl.at(-1).value : (ouroUsd * (dolar.at(-1)?.value || 1));
+        const varPct = (ouroUsd - ouro[0].value) / ouro[0].value;
+        $('ouroValor').textContent = `US$ ${ouroUsd.toFixed(2).replace('.', ',')} / R$ ${ouroBrlVal.toFixed(2).replace('.', ',')}`;
+        $('ouroVariacao').textContent = (varPct >= 0 ? '▲ ' : '▼ ') + B3.formatarPercentual(Math.abs(varPct)) + ' em 5 meses';
+        $('ouroVariacao').className = 'mercado-card__variacao ' + (varPct >= 0 ? 'alta' : 'baixa');
+      } else if (ouro.length > 1) {
+        criarMiniGrafico('ouroMini', ouro, '#b58a22');
+        const varPct = (ouro.at(-1).value - ouro[0].value) / ouro[0].value;
+        $('ouroValor').textContent = `US$ ${ouro.at(-1).value.toFixed(2).replace('.', ',')}`;
+        $('ouroVariacao').textContent = (varPct >= 0 ? '▲ ' : '▼ ') + B3.formatarPercentual(Math.abs(varPct)) + ' em 5 meses';
+        $('ouroVariacao').className = 'mercado-card__variacao ' + (varPct >= 0 ? 'alta' : 'baixa');
+      } else {
+        $('ouroVariacao').textContent = 'Cotação indisponível';
+      }
     } catch (error) {
       console.warn('Falha ao carregar cards de mercado:', error);
       $('dolarVariacao').textContent = 'Cotação indisponível';
@@ -546,6 +570,7 @@
       $('ifixVariacao').textContent = 'Cotação indisponível';
       $('ibovVariacao').textContent = 'Cotação indisponível';
       $('ivvb11Variacao').textContent = 'Cotação indisponível';
+      $('ouroVariacao').textContent = 'Cotação indisponível';
     }
   }
 

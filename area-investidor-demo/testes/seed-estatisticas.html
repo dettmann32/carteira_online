@@ -1,0 +1,11 @@
+<!doctype html><meta charset="utf-8"><script>
+localStorage.setItem('b3.area-investidor.carteira', JSON.stringify({
+  investidor: { nome: 'Teste' },
+  resumo: { valorTotal: 100000 },
+  ativos: [
+    { codigo: 'PETR4', nome: 'Petrobras PN', tipoAtivo: 'Ações', quantidade: 300, precoAtual: 38.42, valor: 11526 },
+    { codigo: 'ITUB4', nome: 'Itaú Unibanco PN', tipoAtivo: 'Ações', quantidade: 500, precoAtual: 31.85, valor: 15925 }
+  ]
+}));
+location.replace('/estatisticas/');
+</script>
