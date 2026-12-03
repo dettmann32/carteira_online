@@ -12,26 +12,42 @@ echo.
 REM --- Verifica git ---
 where git >nul 2>nul
 if %errorlevel% neq 0 (
-    echo [AVISO] git nao encontrado.
-    echo [INFO] Instale manualmente: https://git-scm.com/download/win
-    echo [INFO] Depois de instalar, feche esta janela e rode start.bat novamente.
-    pause
-    exit /b 1
+    echo [AVISO] git nao encontrado. Instalando...
+    powershell -Command "Invoke-WebRequest -Uri 'https://github.com/git-for-windows/git/releases/download/v2.43.0.windows.1/Git-2.43.0-64-bit.exe' -OutFile '%TEMP%\git-installer.exe' -UseBasicParsing"
+    if !errorlevel! neq 0 (
+        echo [ERRO] Falha ao baixar git.
+        pause
+        exit /b 1
+    )
+    echo [INFO] Instalando git (silencioso)...
+    "%TEMP%\git-installer.exe" /VERYSILENT /NORESTART /NOCANCEL /SP- /CLOSEAPPLICATIONS /RESTARTAPPLICATIONS /o:PathOption=CmdTools
+    del "%TEMP%\git-installer.exe" >nul 2>nul
+    set "PATH=%PATH%;%PROGRAMFILES%\Git\bin;%PROGRAMFILES%\Git\cmd"
+    echo [OK] git instalado
+) else (
+    echo [OK] git encontrado
 )
-echo [OK] git encontrado
 git --version
 echo.
 
 REM --- Verifica node ---
 where node >nul 2>nul
 if %errorlevel% neq 0 (
-    echo [AVISO] Node.js nao encontrado.
-    echo [INFO] Instale manualmente: https://nodejs.org/
-    echo [INFO] Depois de instalar, feche esta janela e rode start.bat novamente.
-    pause
-    exit /b 1
+    echo [AVISO] Node.js nao encontrado. Instalando...
+    powershell -Command "Invoke-WebRequest -Uri 'https://nodejs.org/dist/v22.11.0/node-v22.11.0-x64.msi' -OutFile '%TEMP%\node-installer.msi' -UseBasicParsing"
+    if !errorlevel! neq 0 (
+        echo [ERRO] Falha ao baixar Node.js.
+        pause
+        exit /b 1
+    )
+    echo [INFO] Instalando Node.js (silencioso)...
+    msiexec /i "%TEMP%\node-installer.msi" /quiet /norestart
+    del "%TEMP%\node-installer.msi" >nul 2>nul
+    set "PATH=%PATH%;%PROGRAMFILES%\nodejs;%APPDATA%\npm"
+    echo [OK] Node.js instalado
+) else (
+    echo [OK] Node.js encontrado
 )
-echo [OK] Node.js encontrado
 node --version
 echo.
 
