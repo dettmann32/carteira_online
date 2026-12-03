@@ -91,6 +91,24 @@
     return valor.slice(0, limite - 1) + '…';
   }
 
+  /* Link para a página do ativo no investidor10, montado com o ticker (código)
+     e a classificação macro (tipoAtivo), que independe do texto da classe. */
+  function linkDoAtivo(ativo) {
+    var urlBase = 'https://investidor10.com.br/';
+    var codigo = String(ativo.codigo || '').trim();
+    if (!codigo) return '#';
+
+    var pasta = {
+      FIIs: 'fiis',
+      'Ações': 'acoes',
+      ETFs: 'etfs',
+      BDRs: 'bdr'
+    }[ativo.tipoAtivo];
+
+    if (!pasta) return '#';
+    return urlBase + pasta + '/' + encodeURIComponent(codigo);
+  }
+
   function agrupar(ativos, campo) {
     var mapa = {};
     ativos.forEach(function (ativo) {
@@ -378,25 +396,12 @@
         var precoAtual = Number(ativo.precoAtual || 0);
         var codigo = String(ativo.codigo || '');
         var codigoCurto = codigo && codigo.length <= 18 ? codigo : '';
-        console.log(ativo.classe);
 
-        
         return (
           '<tr>' +
           '<td>' +
           '<div class="ativo-celula">' +
-          '<a href="' + escapar(  (() =>{
-            const urlBase = 'https://investidor10.com.br/';
-            if (ativo.classe === 'FII') {
-              return urlBase + 'fiis/' + ativo.nome;
-            }else if (ativo.classe === 'Ações') {
-              return urlBase + 'acoes/' + ativo.nome;
-            }else if (ativo.classe === 'ETF') {
-              return urlBase + 'etfs/' + ativo.nome;
-            }else if (ativo.classe === 'BDR') {
-              return urlBase + 'bdr/' + ativo.nome;
-            }
-          })() || '#') + '" target="_blank">' +
+          '<a href="' + escapar(linkDoAtivo(ativo)) + '" target="_blank">' +
           '<span class="ativo-celula__codigo">' + escapar(ativo.nome) + '</span>' +
           '</a>' +
           (codigoCurto
@@ -443,6 +448,14 @@
     estado.origem = resultado.origem;
     estado.erro = null;
     estado.carregando = false;
+
+    /* Guarda a carteira inteira para a simulação na página Estatísticas. */
+    B3.salvarCarteira({
+      carteira: estado.carteira,
+      ativos: estado.ativos,
+      atualizadoEm: new Date().toISOString()
+    });
+
     preencherFiltroClasses();
     renderizarTudo();
   }

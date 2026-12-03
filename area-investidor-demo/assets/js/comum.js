@@ -7,6 +7,7 @@
 
   var CHAVE_SESSAO = 'b3.area-investidor.demo';
   var CHAVE_CPF = 'b3.area-investidor.ultimo-cpf';
+  var CHAVE_CARTEIRA = 'b3.area-investidor.carteira';
 
   var CORES = [
     '#0033a0',
@@ -138,6 +139,33 @@
       return global.localStorage.getItem(CHAVE_CPF) || '';
     } catch (e) {
       return '';
+    }
+  }
+
+  /* -------------------------------------------------------------- carteira */
+
+  function salvarCarteira(dados) {
+    try {
+      global.localStorage.setItem(CHAVE_CARTEIRA, JSON.stringify(dados));
+    } catch (e) {
+      /* modo privado / storage cheio */
+    }
+  }
+
+  function obterCarteira() {
+    try {
+      var bruto = global.localStorage.getItem(CHAVE_CARTEIRA);
+      return bruto ? JSON.parse(bruto) : null;
+    } catch (e) {
+      return null;
+    }
+  }
+
+  function limparCarteira() {
+    try {
+      global.localStorage.removeItem(CHAVE_CARTEIRA);
+    } catch (e) {
+      /* ignora */
     }
   }
 
@@ -436,6 +464,9 @@
     encerrarSessao: encerrarSessao,
     lembrarCPF: lembrarCPF,
     cpfLembrado: cpfLembrado,
+    salvarCarteira: salvarCarteira,
+    obterCarteira: obterCarteira,
+    limparCarteira: limparCarteira,
     toast: toast,
     criarGraficoPizza: criarGraficoPizza,
     carregarDados: carregarDados,
