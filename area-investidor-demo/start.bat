@@ -12,14 +12,11 @@ echo.
 REM --- Verifica git ---
 where git >nul 2>nul
 if %errorlevel% neq 0 (
-    echo [AVISO] git nao encontrado. Instalando via winget...
-    winget install --id Git.Git -e --source winget --accept-source-agreements --accept-package-agreements
-    if !errorlevel! neq 0 (
-        echo [ERRO] Falha ao instalar git. Instale manualmente: https://git-scm.com/download/win
-        pause
-        exit /b 1
-    )
-    set "PATH=%PATH%;%PROGRAMFILES%\Git\bin;%PROGRAMFILES%\Git\cmd"
+    echo [AVISO] git nao encontrado.
+    echo [INFO] Instale manualmente: https://git-scm.com/download/win
+    echo [INFO] Depois de instalar, feche esta janela e rode start.bat novamente.
+    pause
+    exit /b 1
 )
 echo [OK] git encontrado
 git --version
@@ -28,14 +25,11 @@ echo.
 REM --- Verifica node ---
 where node >nul 2>nul
 if %errorlevel% neq 0 (
-    echo [AVISO] Node.js nao encontrado. Instalando via winget...
-    winget install --id OpenJS.NodeJS.LTS -e --source winget --accept-source-agreements --accept-package-agreements
-    if !errorlevel! neq 0 (
-        echo [ERRO] Falha ao instalar Node.js. Instale manualmente: https://nodejs.org/
-        pause
-        exit /b 1
-    )
-    set "PATH=%PATH%;%PROGRAMFILES%\nodejs;%APPDATA%\npm"
+    echo [AVISO] Node.js nao encontrado.
+    echo [INFO] Instale manualmente: https://nodejs.org/
+    echo [INFO] Depois de instalar, feche esta janela e rode start.bat novamente.
+    pause
+    exit /b 1
 )
 echo [OK] Node.js encontrado
 node --version
