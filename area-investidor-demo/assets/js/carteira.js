@@ -395,17 +395,19 @@
         var precoMedio = Number(ativo.precoMedio || 0);
         var precoAtual = Number(ativo.precoAtual || 0);
         var codigo = String(ativo.codigo || '');
-        var codigoCurto = codigo && codigo.length <= 18 ? codigo : '';
+        var nome = String(ativo.nome || '');
+        var rotulo = codigo && codigo.length <= 18 ? codigo : (nome || codigo);
+        var sub = nome && nome !== rotulo ? nome : '';
 
         return (
           '<tr>' +
           '<td>' +
           '<div class="ativo-celula">' +
           '<a href="' + escapar(linkDoAtivo(ativo)) + '" target="_blank">' +
-          '<span class="ativo-celula__codigo">' + escapar(ativo.nome) + '</span>' +
+          '<span class="ativo-celula__codigo">' + escapar(rotulo) + '</span>' +
           '</a>' +
-          (codigoCurto
-            ? '<span><span class="ativo-celula__nome">' + escapar(codigoCurto) + '</span></span>'
+          (sub
+            ? '<span class="ativo-celula__nome">' + escapar(encurtar(sub, 42)) + '</span>'
             : '') +
           '</div>' +
           '</td>' +
