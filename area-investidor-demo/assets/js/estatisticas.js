@@ -424,6 +424,15 @@
   });
   $('atualizarGrafico').addEventListener('click', carregarComparacao);
 
+  document.querySelectorAll('[data-recurso]').forEach(link => {
+    link.addEventListener('click', (evento) => {
+      evento.preventDefault();
+      if (window.B3 && B3.toast) {
+        B3.toast(link.getAttribute('data-recurso') + ' disponível apenas no site oficial da B3.');
+      }
+    });
+  });
+
   carregarDestaques();
   carregarComparacao();
 })();

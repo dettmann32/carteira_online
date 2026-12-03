@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="description" content="Mapa de calor do mercado acionário brasileiro (TradingView)." />
+  <title>Mapa de calor | Área do Investidor B3</title>
+  <link rel="icon" href="../assets/favicon.svg" type="image/svg+xml" />
+  <link rel="stylesheet" href="../assets/css/estilo.css" />
+</head>
+<body>
+  <header class="topo app-topo">
+    <div class="topo__conteudo">
+      <a class="marca" href="/minha-carteira/visao-geral/produto/" aria-label="Área do Investidor B3">
+        <span class="marca__logo" aria-hidden="true">B3</span>
+        <span class="marca__nome">
+          <strong>Área do Investidor</strong>
+          <span>Brasil, Bolsa, Balcão</span>
+        </span>
+      </a>
+
+      <nav class="app-topo__nav" aria-label="Navegação principal">
+        <a class="aba" href="/minha-carteira/visao-geral/produto/">Minha carteira</a>
+        <a class="aba" href="/estatisticas/">Estatísticas</a>
+        <a class="aba aba--ativa" href="/mapa/" aria-current="page">Mapa de calor</a>
+        <a class="aba" href="#" data-recurso="Proventos">Proventos</a>
+        <a class="aba" href="#" data-recurso="Extratos">Extratos</a>
+        <a class="aba" href="#" data-recurso="Relatórios">Relatórios</a>
+      </nav>
+
+      <div class="usuario">
+        <span class="usuario__avatar" aria-hidden="true">ID</span>
+        <span class="usuario__info">
+          <strong>Investidor</strong>
+          <span>Área pessoal</span>
+        </span>
+        <button class="botao-sair" type="button" id="botao-sair">Sair</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="mapa-tela">
+    <div class="mapa-tela__topo">
+      <div>
+        <h1>Mapa de calor</h1>
+        <p>Variação do mercado acionário brasileiro por setor e capitalização.</p>
+      </div>
+      <a class="botao-mini botao-mini--azul" href="https://br.tradingview.com/heatmap/stock/#%7B%22dataSource%22%3A%22AllBR%22%2C%22blockColor%22%3A%22change%22%2C%22blockSize%22%3A%22market_cap_basic%22%2C%22grouping%22%3A%22sector%22%7D" target="_blank" rel="noopener">Abrir em nova aba</a>
+    </div>
+
+    <iframe
+      class="mapa-tela__frame"
+      src="https://br.tradingview.com/heatmap/stock/#%7B%22dataSource%22%3A%22AllBR%22%2C%22blockColor%22%3A%22change%22%2C%22blockSize%22%3A%22market_cap_basic%22%2C%22grouping%22%3A%22sector%22%7D"
+      title="Mapa de calor — TradingView (mercado brasileiro)"
+      loading="lazy"
+      referrerpolicy="no-referrer-when-downgrade"></iframe>
+
+    <p class="mapa-tela__nota">
+      Se o mapa não carregar, abra em nova aba pelo botão acima. Conteúdo de terceiros (TradingView).
+    </p>
+  </main>
+
+  <script src="../assets/js/comum.js"></script>
+  <script>
+    document.querySelectorAll('[data-recurso]').forEach(function (link) {
+      link.addEventListener('click', function (evento) {
+        evento.preventDefault();
+        if (window.B3 && B3.toast) {
+          B3.toast(link.getAttribute('data-recurso') + ' disponível apenas no site oficial da B3.');
+        }
+      });
+    });
+    var botaoSair = document.getElementById('botao-sair');
+    if (botaoSair) {
+      botaoSair.addEventListener('click', function () {
+        if (window.B3 && B3.sair) {
+          B3.sair().finally(function () {
+            if (B3.encerrarSessao) B3.encerrarSessao();
+            window.location.href = '/login/';
+          });
+        } else {
+          window.location.href = '/login/';
+        }
+      });
+    }
+  </script>
+</body>
+</html>

@@ -407,6 +407,37 @@ button { cursor: pointer; }
   padding: 30px 24px 72px;
 }
 
+/* Tela do mapa de calor (iframe de terceiro) */
+.mapa-tela {
+  max-width: 1180px;
+  margin: 0 auto;
+  padding: 24px 24px 40px;
+}
+.mapa-tela__topo {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+  margin-bottom: 16px;
+}
+.mapa-tela__topo h1 { margin: 0 0 4px; }
+.mapa-tela__topo p { margin: 0; color: var(--texto-suave); }
+.mapa-tela__frame {
+  width: 100%;
+  height: calc(100vh - 210px);
+  min-height: 480px;
+  border: 1px solid var(--borda);
+  border-radius: var(--raio);
+  background: var(--branco);
+  box-shadow: var(--sombra);
+}
+.mapa-tela__nota {
+  margin: 12px 0 0;
+  font-size: 12.5px;
+  color: var(--texto-suave);
+}
+
 .cabecalho-pagina {
   display: flex;
   align-items: flex-end;
