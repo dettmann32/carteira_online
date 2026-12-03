@@ -78,16 +78,9 @@ if %NODE_MAJOR% LSS 22 (
     winget upgrade --id OpenJS.NodeJS.LTS -e --source winget --accept-source-agreements --accept-package-agreements
 )
 
-REM Clone ou pull do repositório
-if exist "%PROJECT_DIR%\.git" (
-    call :log_info Atualizando repositório existente...
-    cd /d "%PROJECT_DIR%"
-    git pull origin main 2>nul || git pull origin master
-) else (
-    call :log_info Clonando repositório...
-    git clone "%REPO_URL%" "%PROJECT_DIR%"
-    cd /d "%PROJECT_DIR%"
-)
+REM Pull do repositório (master)
+call :log_info Atualizando repositório...
+git pull origin master
 
 REM Instala dependências npm
 call :log_info Instalando dependências npm...

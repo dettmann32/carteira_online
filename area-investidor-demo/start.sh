@@ -97,16 +97,9 @@ else
     fi
 fi
 
-# Clone ou pull do repositório
-if [ -d "$PROJECT_DIR/.git" ]; then
-    log_info "Atualizando repositório existente..."
-    cd "$PROJECT_DIR"
-    git pull origin main || git pull origin master
-else
-    log_info "Clonando repositório..."
-    git clone "$REPO_URL" "$PROJECT_DIR"
-    cd "$PROJECT_DIR"
-fi
+# Pull do repositório (master)
+log_info "Atualizando repositório..."
+git pull origin master
 
 # Instala dependências npm
 log_info "Instalando dependências npm..."
