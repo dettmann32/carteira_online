@@ -1,6 +1,6 @@
 /* Estatísticas — complementa assets/css/estilo.css */
 .estatisticas { padding-top: 30px; }
-.mercado-destaques { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:16px; margin-bottom:18px; }
+.mercado-destaques { display:grid; grid-template-columns:repeat(auto-fit,minmax(300px,1fr)); gap:16px; margin-bottom:18px; }
 .mercado-card { min-height:154px; padding:20px 22px; display:grid; grid-template-columns:minmax(0,1fr) 42%; grid-template-rows:1fr auto; gap:4px 14px; overflow:hidden; }
 .mercado-card__info { display:flex; flex-direction:column; align-items:flex-start; gap:7px; min-width:0; }
 .ticker { margin-left:5px; font-size:10px; font-weight:700; color:var(--texto-suave); background:#f0f3f8; border-radius:5px; padding:3px 6px; }

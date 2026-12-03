@@ -496,16 +496,18 @@
 
   async function carregarDestaques() {
     try {
-      const [dolarR, btcR, ifixR, ibovR] = await Promise.allSettled([
+      const [dolarR, btcR, ifixR, ibovR, ivvb11R] = await Promise.allSettled([
         yahooChart('USDBRL=X', '5mo', '1d'),
         yahooChart('BTC-USD', '5mo', '1d'),
         ifixChart(1),
-        yahooChart('BOVA11.SA', '5mo', '1d')
+        yahooChart('BOVA11.SA', '5mo', '1d'),
+        yahooChart('IVVB11.SA', '5mo', '1d')
       ]);
       const dolar = dolarR.status === 'fulfilled' ? dolarR.value : [];
       const btc = btcR.status === 'fulfilled' ? btcR.value : [];
       const ifix = ifixR.status === 'fulfilled' ? ifixR.value : [];
       const ibov = ibovR.status === 'fulfilled' ? ibovR.value : [];
+      const ivvb11 = ivvb11R.status === 'fulfilled' ? ivvb11R.value : [];
 
       if (dolar.length > 1) {
         criarMiniGrafico('dolarMini', dolar, '#155eef');
@@ -531,12 +533,19 @@
       } else {
         $('ibovVariacao').textContent = 'Cotação indisponível';
       }
+      if (ivvb11.length > 1) {
+        criarMiniGrafico('ivvb11Mini', ivvb11, CORES.IVVB11);
+        preencherIndicador('ivvb11', ivvb11.at(-1).value, ivvb11.at(-1).value / ivvb11[0].value - 1);
+      } else {
+        $('ivvb11Variacao').textContent = 'Cotação indisponível';
+      }
     } catch (error) {
       console.warn('Falha ao carregar cards de mercado:', error);
       $('dolarVariacao').textContent = 'Cotação indisponível';
       $('btcVariacao').textContent = 'Cotação indisponível';
       $('ifixVariacao').textContent = 'Cotação indisponível';
       $('ibovVariacao').textContent = 'Cotação indisponível';
+      $('ivvb11Variacao').textContent = 'Cotação indisponível';
     }
   }
 

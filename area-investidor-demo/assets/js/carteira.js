@@ -51,8 +51,10 @@
     graficoMacro: document.getElementById('grafico-macro'),
     graficoFii: document.getElementById('grafico-fii'),
     graficoAcao: document.getElementById('grafico-acao'),
+    graficoEtf: document.getElementById('grafico-etf'),
     subtituloFiis: document.getElementById('subtitulo-fiis'),
     subtituloAcoes: document.getElementById('subtitulo-acoes'),
+    subtituloEtfs: document.getElementById('subtitulo-etfs'),
     busca: document.getElementById('busca-ativo'),
     filtroClasse: document.getElementById('filtro-classe'),
     contagem: document.getElementById('contagem-ativos'),
@@ -278,9 +280,13 @@
     var acoes = estado.ativos.filter(function (ativo) {
       return ativo.tipoAtivo === 'Ações';
     });
+    var etfs = estado.ativos.filter(function (ativo) {
+      return ativo.tipoAtivo === 'ETFs';
+    });
 
     var dadosFiis = dadosIndividuais(fiis);
     var dadosAcoes = dadosIndividuais(acoes);
+    var dadosEtfs = dadosIndividuais(etfs);
 
     if (el.subtituloFiis) {
       el.subtituloFiis.textContent = fiis.length
@@ -292,6 +298,12 @@
       el.subtituloAcoes.textContent = acoes.length
         ? 'Todas as ações da carteira'
         : 'Nenhuma ação na carteira';
+    }
+
+    if (el.subtituloEtfs) {
+      el.subtituloEtfs.textContent = etfs.length
+        ? 'Todos os ETFs da carteira'
+        : 'Nenhum ETF na carteira';
     }
 
     B3.criarGraficoPizza(el.graficoAtivo, dadosPorAtivo(estado.ativos), {
@@ -320,6 +332,12 @@
       rotuloCentro: 'Ações',
       mascarar: estado.esconderValores,
       mensagemVazio: 'Nenhuma ação na carteira.'
+    });
+
+    B3.criarGraficoPizza(el.graficoEtf, dadosEtfs, {
+      rotuloCentro: 'ETFs',
+      mascarar: estado.esconderValores,
+      mensagemVazio: 'Nenhum ETF na carteira.'
     });
   }
 

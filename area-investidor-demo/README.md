@@ -179,6 +179,7 @@ Todos com `Authorization: Bearer <token>` e `cache-guid` aleatório.
 
 A página `/estatisticas` usa fontes públicas via proxy do servidor (`/api/mercado/*`), com cache curto:
 
+- **Cards de destaque** — dólar, Bitcoin, IFIX, Ibovespa (BOVA11) e S&amp;P 500 (IVVB11), cada um com valor, variação e mini-gráfico.
 - **Yahoo Finance** (`/api/mercado/yahoo`) — dólar (USDBRL=X), Bitcoin (BTC-USD), Ibovespa (BOVA11.SA), IVVB11, ouro e prata.
 - **Banco Central** (`/api/mercado/cdi`) — série diária do CDI (SGS 12).
 - **IFIX** (`/api/mercado/ifix?anos=<n>`) — fechamento diário do índice de FIIs, direto da **API pública de estatísticas de índices da B3** (cobre 2010 até hoje, sem chave). `anos` controla quantos anos a série retorna (padrão 10, máx. 16).
@@ -191,7 +192,7 @@ A carteira inteira (resumo + ativos) é salva em `sessionStorage` (`b3.area-inve
 ## Recursos da carteira
 
 - Cards de patrimônio total, variação, proventos/insights e quantidade de ativos.
-- Gráficos de pizza (rosca) em **SVG puro**, sem bibliotecas: macro alocação (Renda Fixa, Ações, BDRs, ETFs, FIIs, Cripto), por ativo, por instituição, todos os FIIs e todas as ações (cada ativo pelo nome).
+- Gráficos de pizza (rosca) em **SVG puro**, sem bibliotecas: macro alocação (Renda Fixa, Ações, BDRs, ETFs, FIIs, Cripto), por ativo, por instituição, todos os FIIs, todas as ações e todos os ETFs (cada ativo pelo nome).
 - A classificação macro separa **Renda Fixa** (CDB, LCI, Tesouro etc.), **Ações**, **BDRs**, **ETFs**, **FIIs** e **Cripto** (incluindo ETFs de cripto como HASH11/QBTC11). Fundos e Previdência, quando presentes, aparecem como **Outros**. Se a API não informar setor/segmento, o código e o nome do ativo completam a classificação.
 - Interação nas fatias e na legenda, com detalhe no centro do gráfico.
 - Tabela de ativos com nome/código, classe, instituição, **quantidade de cotas/ações**, **preço médio pago por cota/ação**, **preço atual por cota/ação**, percentual da carteira e valor. Quantidade, preço atual e valor vêm do endpoint `extrato-posicao/v2/posicao`; o preço médio (custo pago na compra) é cruzado por código com o `v1/minha-carteira/ativos` e só aparece quando a B3 informa o custo (senão fica "—").
