@@ -14,7 +14,9 @@ function texto(valor) {
 /**
  * Monta a configuração efetiva do B2C a partir do `environment.json` da B3.
  * Campos vindos da B3 têm prioridade; o restante cai nos padrões do projeto.
- * O `client_id` nunca tem valor fixo: vem do ambiente ou de `B3_CLIENT_ID`.
+ * O `client_id` e o `scope` nunca têm valor fixo: vêm do ambiente (ou de
+ * `B3_CLIENT_ID`/`B3_B2C_SCOPE`). Sem eles a configuração é considerada
+ * incompleta, em vez de usar um UUID que pode estar desatualizado.
  */
 function montarConfiguracaoB2C({ ambiente, padroes = {}, clientId = '' }) {
   const dados = ambiente && typeof ambiente === 'object' ? ambiente : {};
@@ -154,7 +156,8 @@ function criarDescobridorAmbienteB2C({
 
     const configuracao = montarConfiguracaoB2C({
       ambiente: dados,
-      padroes: config.b2c
+      padroes: config.b2c,
+      clientId: config.b2cClientId
     });
 
     if (!configuracao) {

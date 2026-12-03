@@ -488,13 +488,21 @@ test('monta a configuração do B2C a partir do environment.json da B3', () => {
 
   const forcado = montarConfiguracaoB2C({
     ambiente: { b2cClientId: 'ignorado' },
-    padroes,
+    padroes: { ...padroes, scope: 'openid escopo' },
     clientId: 'via-ambiente'
   });
   assert.equal(forcado.clientId, 'via-ambiente');
   assert.equal(forcado.loginEndpoint, padroes.loginEndpoint);
 
   assert.equal(montarConfiguracaoB2C({ ambiente: {}, padroes }), null);
+  assert.equal(
+    montarConfiguracaoB2C({
+      ambiente: { b2cClientId: 'x' },
+      padroes
+    }),
+    null,
+    'sem escopo não monta a configuração'
+  );
   assert.equal(
     montarConfiguracaoB2C({
       ambiente: { b2cClientId: 'x' },
@@ -673,9 +681,42 @@ test('usa curl como fallback quando o fetch do Node é bloqueado', async () => {
   assert.ok(argumentos.includes(config.urlAmbienteB3));
 });
 
+test('não mantém UUID de escopo fixo no código', () => {
+  assert.equal(configTeste().b2c.scope, '');
+});
+
+test('B3_CLIENT_ID sem escopo usa o escopo do environment.json da B3', async () => {
+  const config = {
+    ...configTeste(),
+    b2cClientId: 'cliente-forcado',
+    urlAmbienteB3: 'https://exemplo.test/assets/environment.json'
+  };
+
+  const descobridor = criarDescobridorAmbienteB2C({
+    config,
+    logger: { error() {} },
+    fetchImpl: async () => ({
+      ok: true,
+      status: 200,
+      json: async () => ({
+        b2cClientId: 'cliente-do-ambiente',
+        b2cLoginEndpoint: 'https://b2c.exemplo/authorize',
+        b2cTokenEndpoint: 'https://b2c.exemplo/token',
+        b2cPolicySignIn: 'P',
+        b2cScope: 'openid escopo-da-b3'
+      })
+    })
+  });
+
+  const b2c = await descobridor.obter();
+  assert.equal(b2c.clientId, 'cliente-forcado', 'B3_CLIENT_ID continua tendo prioridade');
+  assert.equal(b2c.scope, 'openid escopo-da-b3', 'o escopo vem da B3');
+});
+
 test('B3_CLIENT_ID tem prioridade e evita acessar a rede', async () => {
   const config = {
     ...configTeste(),
+    b2c: { ...configTeste().b2c, scope: 'openid escopo' },
     b2cClientId: 'cliente-forcado',
     urlAmbienteB3: 'https://exemplo.test/assets/environment.json'
   };

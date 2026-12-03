@@ -17,8 +17,12 @@ const B2C = Object.freeze({
     'https://b3investidor.b2clogin.com/b3Investidor.onmicrosoft.com/oauth2/v2.0/token',
   policy: 'B2C_1A_SIGN_IN',
   redirectUri: 'https://www.investidor.b3.com.br',
-  scope:
-    'openid https://b3Investidor.onmicrosoft.com/802348e6-6f23-4d99-9445-45836861cdf4/Read.All',
+  /*
+   * O escopo tem um UUID que identifica a API da B3. Por isso ele nunca tem
+   * valor fixo: vem de `b2cScope` no environment.json (ou de B3_B2C_SCOPE).
+   * Guardar o UUID aqui faria o login parar de funcionar quando a B3 o trocar.
+   */
+  scope: '',
   apiGateway: 'https://investidor.b3.com.br/'
 });
 

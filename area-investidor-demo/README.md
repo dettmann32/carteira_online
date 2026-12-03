@@ -15,7 +15,7 @@ Projeto **separado** dos HTMLs originais salvos na pasta acima. Reproduz, em HTM
 O navegador **nunca** recebe o token de acesso. O fluxo acontece no servidor Express (`src/services/b2c.js`):
 
 1. `POST /api/login` recebe `{ cpf, senha }` do Login 2.
-2. O servidor lê `https://www.investidor.b3.com.br/assets/environment.json` — o mesmo arquivo que a primeira tela da B3 carrega — para obter o `b2cClientId`, os endpoints, o escopo e a política do B2C. Nada disso fica fixo no código.
+2. O servidor lê `https://www.investidor.b3.com.br/assets/environment.json` — o mesmo arquivo que a primeira tela da B3 carrega — para obter o `b2cClientId`, os endpoints, o escopo e a política do B2C. O `client_id` e o `scope` (que contêm UUIDs da B3) nunca têm valor fixo no código: se o ambiente não trouxer esses campos, o login falha com uma mensagem clara em vez de usar valores antigos.
 3. O servidor abre uma instância **headless do Google Chrome** (sem janela visível) na página de login do Azure AD B2C da B3, com PKCE e `doc_hint=<CPF>`.
 4. Dentro dessa página, o SDK antifraude da B3 (Transmit Security) gera o `session_token`. O servidor então preenche CPF + senha e envia o `SelfAsserted` **no mesmo contexto do navegador** — é isso que evita o erro `AADB2C90075` no passo `REST-ClientTriggerAction`.
 5. O servidor captura o `code` do redirecionamento para o site oficial antes de carregá-lo e troca o `code` pelo `access_token` no endpoint `token` do B2C.
@@ -26,14 +26,16 @@ O navegador **nunca** recebe o token de acesso. O fluxo acontece no servidor Exp
 A configuração do B2C é descoberta em tempo de execução e mantida em cache por 1 hora. O Cloudflare da B3 bloqueia o cliente HTTP padrão do Node, então a leitura usa o `curl` como fallback. Para pular a descoberta (ou usar outro ambiente), defina as variáveis:
 
 ```bash
-B3_CLIENT_ID=<client_id>          # dispensa a descoberta por completo
+B3_CLIENT_ID=<client_id>          # sobrescreve o client_id descoberto
 B3_B2C_LOGIN_ENDPOINT=<url>
 B3_B2C_TOKEN_ENDPOINT=<url>
 B3_B2C_POLICY=<policy>
-B3_B2C_SCOPE=<scope>
+B3_B2C_SCOPE=<scope>              # junto com B3_CLIENT_ID, dispensa a descoberta
 B3_REDIRECT_URI=<url>
 B3_AMBIENTE_URL=<url do environment.json>
 ```
+
+Com `B3_CLIENT_ID` definido mas sem `B3_B2C_SCOPE`, o `client_id` continua forçado e o escopo é descoberto no ambiente da B3.
 
 A senha é usada uma única vez, dentro do processo do Chrome, e não é gravada em disco, em log ou em `sessionStorage`. O Chrome é encerrado ao fim de cada tentativa de login.
 
