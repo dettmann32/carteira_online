@@ -108,14 +108,22 @@
 
 .aviso-api--visivel {
   margin: 0 0 14px;
-  padding: 10px 14px;
-  border-radius: 9px;
   background: var(--vermelho-claro);
+  border-color: #f2caca;
   color: var(--vermelho);
-  font-size: 13px;
-  display: flex;
+}
+.aviso-api__icone {
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: rgba(217,48,37,.12);
+  color: var(--vermelho);
+  display: inline-flex;
   align-items: center;
-  gap: 8px;
+  justify-content: center;
+  font-weight: 800;
+  font-size: 12px;
+  flex: none;
 }
 
 @media (max-width: 760px) {

@@ -104,7 +104,7 @@
       FIIs: 'fiis',
       'Ações': 'acoes',
       ETFs: 'etfs',
-      BDRs: 'bdr'
+      BDRs: 'bdrs'
     }[ativo.tipoAtivo];
 
     if (!pasta) return '#';
@@ -614,12 +614,15 @@
     B3.toast('CSV exportado com ' + filtrados.length + ' ativos.');
   });
 
-  el.botaoSair.addEventListener('click', function () {
-    B3.sair().finally(function () {
-      B3.encerrarSessao();
-      window.location.href = '../../../login/';
+  if (el.botaoSair && !el.botaoSair.dataset.b3Bound) {
+    el.botaoSair.dataset.b3Bound = '1';
+    el.botaoSair.addEventListener('click', function () {
+      B3.sair().finally(function () {
+        B3.encerrarSessao();
+        window.location.href = '../../../login/';
+      });
     });
-  });
+  }
 
   document.querySelectorAll('[data-recurso]').forEach(function (link) {
     link.addEventListener('click', function (evento) {

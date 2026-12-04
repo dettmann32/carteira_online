@@ -21,13 +21,33 @@
       </a>
 
       <nav class="app-topo__nav" aria-label="Navegação principal">
-        <a class="aba aba--ativa" href="/minha-carteira/visao-geral/produto/" aria-current="page">Visão geral</a>
+        <a class="aba aba--ativa" href="/minha-carteira/visao-geral/produto/" aria-current="page">Minha carteira</a>
         <a class="aba" href="/estatisticas/">Estatísticas</a>
         <a class="aba" href="/mapa/">Mapa de calor</a>
-        <a class="aba" href="#" data-recurso="Proventos">Proventos</a>
+        <a class="aba" href="/proventos/">Proventos</a>
         <a class="aba" href="#" data-recurso="Extratos">Extratos</a>
         <a class="aba" href="#" data-recurso="Relatórios">Relatórios</a>
       </nav>
+
+      <div class="topo__busca" id="topo-busca">
+        <button class="busca-toggle" id="busca-toggle" type="button" aria-label="Pesquisar ativo" aria-expanded="false" aria-controls="busca-painel">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+            <circle cx="11" cy="11" r="6.5" stroke="currentColor" stroke-width="1.7"/>
+            <path d="m16 16 4.5 4.5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/>
+          </svg>
+        </button>
+        <div class="busca-painel" id="busca-painel" hidden>
+          <div class="busca-painel__campo">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+              <circle cx="11" cy="11" r="6.5" stroke="currentColor" stroke-width="1.7"/>
+              <path d="m16 16 4.5 4.5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/>
+            </svg>
+            <input id="busca-ticker-input" class="busca-painel__input" type="search" placeholder="Buscar ativo (ex: PETR4, AAPL)" autocomplete="off" spellcheck="false" />
+          </div>
+          <ul class="busca-painel__lista" id="busca-resultados" role="listbox" aria-label="Resultados da busca"></ul>
+          <div class="busca-painel__dica" id="busca-dica">Digite um ticker ou nome. Resultados da sua carteira aparecem aqui.</div>
+        </div>
+      </div>
 
       <div class="usuario">
         <span class="usuario__avatar" id="avatar-investidor" aria-hidden="true">ID</span>
