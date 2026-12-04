@@ -18,11 +18,13 @@ const B2C = Object.freeze({
   policy: 'B2C_1A_SIGN_IN',
   redirectUri: 'https://www.investidor.b3.com.br',
   /*
-   * O escopo tem um UUID que identifica a API da B3. Por isso ele nunca tem
-   * valor fixo: vem de `b2cScope` no environment.json (ou de B3_B2C_SCOPE).
-   * Guardar o UUID aqui faria o login parar de funcionar quando a B3 o trocar.
+   * Valores públicos do app da B3 (iguais para todos os usuários). O
+   * environment.json oficial pode sobrescrever em runtime; se o Cloudflare
+   * bloquear a descoberta (ex.: Render), estes defaults mantêm o login.
    */
-  scope: '',
+  clientId: '711b0677-3672-4464-b183-76734fb21907',
+  scope:
+    'openid https://b3Investidor.onmicrosoft.com/802348e6-6f23-4d99-9445-45836861cdf4/Read.All',
   apiGateway: 'https://investidor.b3.com.br/'
 });
 
@@ -115,6 +117,7 @@ function carregarConfig(env = process.env) {
     policy: env.B3_B2C_POLICY || B2C.policy,
     redirectUri: env.B3_REDIRECT_URI || B2C.redirectUri,
     scope: env.B3_B2C_SCOPE || B2C.scope,
+    clientId: env.B3_CLIENT_ID || B2C.clientId,
     apiGateway: B2C.apiGateway
   };
 
@@ -123,7 +126,7 @@ function carregarConfig(env = process.env) {
     porta: Number(env.PORT) || 3000,
     modoFixture: env.B3_FIXTURES === '1',
     b2c,
-    b2cClientId: (env.B3_CLIENT_ID || '').trim(),
+    b2cClientId: (env.B3_CLIENT_ID || B2C.clientId || '').trim(),
     urlAmbienteB3: env.B3_AMBIENTE_URL || URL_AMBIENTE_B3,
     ttlAmbienteB3Ms: 60 * 60 * 1000,
     uaChrome: UA_CHROME,

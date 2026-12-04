@@ -494,15 +494,13 @@ test('monta a configuração do B2C a partir do environment.json da B3', () => {
   assert.equal(forcado.clientId, 'via-ambiente');
   assert.equal(forcado.loginEndpoint, padroes.loginEndpoint);
 
-  assert.equal(montarConfiguracaoB2C({ ambiente: {}, padroes }), null);
-  assert.equal(
-    montarConfiguracaoB2C({
-      ambiente: { b2cClientId: 'x' },
-      padroes
-    }),
-    null,
-    'sem escopo não monta a configuração'
-  );
+  assert.equal(montarConfiguracaoB2C({ ambiente: {}, padroes: { redirectUri: 'https://www.investidor.b3.com.br' } }), null);
+  const comDefaults = montarConfiguracaoB2C({
+    ambiente: {},
+    padroes
+  });
+  assert.ok(comDefaults, 'com defaults públicos completos monta a configuração');
+  assert.equal(comDefaults.clientId, padroes.clientId);
   assert.equal(
     montarConfiguracaoB2C({
       ambiente: { b2cClientId: 'x' },
@@ -599,16 +597,18 @@ test('deduplica buscas simultâneas do ambiente da B3', async () => {
   assert.deepEqual(resultadoA, resultadoB);
 });
 
-test('erros ao descobrir o ambiente viram ErroLogin de ambiente', async () => {
+test('erros ao descobrir o ambiente viram ErroLogin de ambiente quando não há fallback completo', async () => {
   const base = {
     ...configTeste(),
     urlAmbienteB3: 'https://exemplo.test/assets/environment.json',
-    b2cClientId: ''
+    b2cClientId: '',
+    b2c: { ...configTeste().b2c, clientId: '', scope: '' }
   };
 
   const falhaDeRede = criarDescobridorAmbienteB2C({
     config: base,
-    logger: { error() {} },
+    logger: { error() {}, warn() {} },
+    usarCurl: false,
     fetchImpl: async () => {
       throw new Error('offline');
     }
@@ -620,7 +620,8 @@ test('erros ao descobrir o ambiente viram ErroLogin de ambiente', async () => {
 
   const respostaRuim = criarDescobridorAmbienteB2C({
     config: base,
-    logger: { error() {} },
+    logger: { error() {}, warn() {} },
+    usarCurl: false,
     fetchImpl: async () => ({ ok: false, status: 503 })
   });
   await assert.rejects(
@@ -633,7 +634,8 @@ test('erros ao descobrir o ambiente viram ErroLogin de ambiente', async () => {
 
   const jsonIncompleto = criarDescobridorAmbienteB2C({
     config: base,
-    logger: { error() {} },
+    logger: { error() {}, warn() {} },
+    usarCurl: false,
     fetchImpl: async () => ({
       ok: true,
       status: 200,
@@ -681,36 +683,30 @@ test('usa curl como fallback quando o fetch do Node é bloqueado', async () => {
   assert.ok(argumentos.includes(config.urlAmbienteB3));
 });
 
-test('não mantém UUID de escopo fixo no código', () => {
-  assert.equal(configTeste().b2c.scope, '');
+test('usa configuração pública padrão da B3 como fallback', () => {
+  const cfg = configTeste();
+  assert.equal(cfg.b2c.clientId, '711b0677-3672-4464-b183-76734fb21907');
+  assert.equal(
+    cfg.b2c.scope,
+    'openid https://b3Investidor.onmicrosoft.com/802348e6-6f23-4d99-9445-45836861cdf4/Read.All'
+  );
 });
 
-test('B3_CLIENT_ID sem escopo usa o escopo do environment.json da B3', async () => {
-  const config = {
-    ...configTeste(),
-    b2cClientId: 'cliente-forcado',
-    urlAmbienteB3: 'https://exemplo.test/assets/environment.json'
-  };
-
+test('configuração padrão permite autenticar mesmo com environment.json bloqueado', async () => {
+  const config = configTeste();
   const descobridor = criarDescobridorAmbienteB2C({
     config,
-    logger: { error() {} },
-    fetchImpl: async () => ({
-      ok: true,
-      status: 200,
-      json: async () => ({
-        b2cClientId: 'cliente-do-ambiente',
-        b2cLoginEndpoint: 'https://b2c.exemplo/authorize',
-        b2cTokenEndpoint: 'https://b2c.exemplo/token',
-        b2cPolicySignIn: 'P',
-        b2cScope: 'openid escopo-da-b3'
-      })
-    })
+    logger: { error() {}, warn() {} },
+    usarCurl: false,
+    fetchImpl: async () => {
+      throw new Error('bloqueado');
+    }
   });
 
   const b2c = await descobridor.obter();
-  assert.equal(b2c.clientId, 'cliente-forcado', 'B3_CLIENT_ID continua tendo prioridade');
-  assert.equal(b2c.scope, 'openid escopo-da-b3', 'o escopo vem da B3');
+  assert.equal(b2c.clientId, config.b2c.clientId);
+  assert.equal(b2c.scope, config.b2c.scope);
+  assert.equal(b2c.loginEndpoint, config.b2c.loginEndpoint);
 });
 
 test('B3_CLIENT_ID tem prioridade e evita acessar a rede', async () => {

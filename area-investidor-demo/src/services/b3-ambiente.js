@@ -22,7 +22,8 @@ function montarConfiguracaoB2C({ ambiente, padroes = {}, clientId = '' }) {
   const dados = ambiente && typeof ambiente === 'object' ? ambiente : {};
 
   const configuracao = {
-    clientId: texto(clientId) || texto(dados.b2cClientId),
+    clientId:
+      texto(clientId) || texto(dados.b2cClientId) || texto(padroes.clientId),
     loginEndpoint: texto(dados.b2cLoginEndpoint) || texto(padroes.loginEndpoint),
     tokenEndpoint: texto(dados.b2cTokenEndpoint) || texto(padroes.tokenEndpoint),
     policy: texto(dados.b2cPolicySignIn) || texto(padroes.policy),
@@ -67,6 +68,14 @@ function criarDescobridorAmbienteB2C({
   function configuracaoForcada() {
     if (!texto(config.b2cClientId)) return null;
 
+    return montarConfiguracaoB2C({
+      ambiente: null,
+      padroes: config.b2c,
+      clientId: config.b2cClientId
+    });
+  }
+
+  function configuracaoPadrao() {
     return montarConfiguracaoB2C({
       ambiente: null,
       padroes: config.b2c,
@@ -140,6 +149,17 @@ function criarDescobridorAmbienteB2C({
     }
 
     if (!dados) {
+      const padrao = configuracaoPadrao();
+      if (padrao) {
+        if (erroFetch) {
+          logger.warn(
+            '[ambiente] Falha ao descobrir environment.json da B3; usando configuração padrão.',
+            erroFetch && erroFetch.message ? erroFetch.message : erroFetch
+          );
+        }
+        return padrao;
+      }
+
       if (erroFetch) {
         logger.error(
           '[ambiente]',
@@ -160,12 +180,18 @@ function criarDescobridorAmbienteB2C({
       clientId: config.b2cClientId
     });
 
-    if (!configuracao) {
-      throw new ErroLogin(
-        'ambiente',
-        'A configuração de login da B3 veio incompleta. Tente novamente em instantes.'
-      );
+    if (configuracao) return configuracao;
+
+    const padrao = configuracaoPadrao();
+    if (padrao) {
+      logger.warn('[ambiente] environment.json da B3 veio incompleto; usando configuração padrão.');
+      return padrao;
     }
+
+    throw new ErroLogin(
+      'ambiente',
+      'A configuração de login da B3 veio incompleta. Tente novamente em instantes.'
+    );
 
     return configuracao;
   }
