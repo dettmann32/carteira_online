@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Área do Investidor | B3 — Autenticando…</title>
+  <link rel="icon" href="../../assets/favicon.svg" type="image/svg+xml" />
+  <link rel="stylesheet" href="../../assets/css/estilo.css" />
+</head>
+<body>
+  <header class="topo">
+    <div class="topo__conteudo">
+      <a class="marca" href="../../login/" aria-label="Área do Investidor B3">
+        <span class="marca__logo" aria-hidden="true">B3</span>
+        <span class="marca__nome">
+          <strong>Área do Investidor</strong>
+          <span>Brasil, Bolsa, Balcão</span>
+        </span>
+      </a>
+    </div>
+  </header>
+  <main class="pagina-login">
+    <section class="cartao-login" aria-labelledby="titulo-auth">
+      <span class="selo-seguranca">Conexão segura</span>
+      <h1 id="titulo-auth">Concluindo login…</h1>
+      <p class="cartao-login__subtitulo" id="auth-status">Trocando o código de acesso pelo token da B3.</p>
+      <p class="campo__erro" id="auth-erro" role="alert" style="display:none;margin-top:12px;"></p>
+      <p class="ajuda" id="auth-ajuda" style="margin-top:14px;display:none;">
+        <a href="../../login2/?auto=0" id="link-manual">Informar token manualmente</a>
+      </p>
+    </section>
+  </main>
+  <script src="../../assets/js/api.js"></script>
+  <script src="../../assets/js/comum.js"></script>
+  <script src="../../assets/js/auth-callback.js"></script>
+</body>
+</html>

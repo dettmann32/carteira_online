@@ -15,25 +15,20 @@
   async function respostaJson(url) {
     const resposta = await fetch(url, {
       cache: 'no-store',
-      credentials: 'same-origin',
       headers: { Accept: 'application/json' }
     });
-
     let corpo = {};
     try { corpo = await resposta.json(); } catch (e) { corpo = {}; }
-
-    if (resposta.status === 401 || (corpo && corpo.erro === 'nao_autenticado')) {
+    if (resposta.status === 401 || resposta.status === 403 || (corpo && corpo.erro === 'nao_autenticado')) {
       const erro = new Error('Sessão expirada.');
       erro.codigo = 'nao_autenticado';
       throw erro;
     }
-
     if (!resposta.ok) {
-      const falha = new Error((corpo && corpo.mensagem) || 'HTTP ' + resposta.status);
+      const falha = new Error((corpo && (corpo.mensagem || corpo.message)) || 'HTTP ' + resposta.status);
       falha.codigo = corpo && corpo.erro;
       throw falha;
     }
-
     return corpo;
   }
 
@@ -97,8 +92,7 @@
   }
 
   async function carregarResumo(mes, ano) {
-    const params = new URLSearchParams({ mes: String(mes), ano: String(ano) });
-    const json = await respostaJson('/api/proventos/resumo?' + params.toString());
+    const json = await B3.api.consultarProventos('resumo', mes, ano);
     return normalizarResumo(json);
   }
 
@@ -125,8 +119,7 @@
   }
 
   async function carregarExtrato(mes, ano) {
-    const params = new URLSearchParams({ mes: String(mes), ano: String(ano) });
-    const json = await respostaJson('/api/proventos/extrato?' + params.toString());
+    const json = await B3.api.consultarProventos('extrato', mes, ano);
     const lista = normalizarLista(json);
     const porAtivo = {};
     lista.forEach(function (item) {

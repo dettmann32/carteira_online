@@ -5,17 +5,17 @@
 (function (global) {
   'use strict';
 
-  var CHAVE_SESSAO = 'b3.area-investidor.demo';
+  var CHAVE_SESSAO = 'b3.area-investidor.sessao';
   var CHAVE_CPF = 'b3.area-investidor.ultimo-cpf';
   var CHAVE_CARTEIRA = 'b3.area-investidor.carteira';
+  var CHAVE_TOKEN = 'b3.area-investidor.token';
 
-  /* Versões antigas gravavam CPF e carteira no localStorage (permanente).
-     Ao carregar, apaga esses resíduos e passa a usar sessionStorage, que
-     some quando a aba é fechada. */
+  /* Migra resíduos de versões antigas (sessionStorage / chaves antigas). */
   function limparDadosAntigos() {
     try {
-      global.localStorage.removeItem(CHAVE_CPF);
-      global.localStorage.removeItem(CHAVE_CARTEIRA);
+      global.sessionStorage.removeItem('b3.area-investidor.demo');
+      global.sessionStorage.removeItem(CHAVE_CPF);
+      global.sessionStorage.removeItem(CHAVE_CARTEIRA);
     } catch (e) {
       /* storage indisponível */
     }
@@ -115,15 +115,15 @@
 
   function salvarSessao(dados) {
     try {
-      global.sessionStorage.setItem(CHAVE_SESSAO, JSON.stringify(dados));
+      global.localStorage.setItem(CHAVE_SESSAO, JSON.stringify(dados));
     } catch (e) {
-      /* modo privado / file:// sem storage */
+      /* storage indisponível */
     }
   }
 
   function obterSessao() {
     try {
-      var bruto = global.sessionStorage.getItem(CHAVE_SESSAO);
+      var bruto = global.localStorage.getItem(CHAVE_SESSAO);
       return bruto ? JSON.parse(bruto) : null;
     } catch (e) {
       return null;
@@ -132,7 +132,8 @@
 
   function encerrarSessao() {
     try {
-      global.sessionStorage.removeItem(CHAVE_SESSAO);
+      global.localStorage.removeItem(CHAVE_SESSAO);
+      global.localStorage.removeItem(CHAVE_TOKEN);
     } catch (e) {
       /* ignora */
     }
@@ -140,7 +141,7 @@
 
   function lembrarCPF(cpf) {
     try {
-      global.sessionStorage.setItem(CHAVE_CPF, somenteDigitos(cpf));
+      global.localStorage.setItem(CHAVE_CPF, somenteDigitos(cpf));
     } catch (e) {
       /* ignora */
     }
@@ -148,7 +149,7 @@
 
   function cpfLembrado() {
     try {
-      return global.sessionStorage.getItem(CHAVE_CPF) || '';
+      return global.localStorage.getItem(CHAVE_CPF) || '';
     } catch (e) {
       return '';
     }
@@ -158,15 +159,15 @@
 
   function salvarCarteira(dados) {
     try {
-      global.sessionStorage.setItem(CHAVE_CARTEIRA, JSON.stringify(dados));
+      global.localStorage.setItem(CHAVE_CARTEIRA, JSON.stringify(dados));
     } catch (e) {
-      /* modo privado / storage cheio */
+      /* storage cheio / indisponível */
     }
   }
 
   function obterCarteira() {
     try {
-      var bruto = global.sessionStorage.getItem(CHAVE_CARTEIRA);
+      var bruto = global.localStorage.getItem(CHAVE_CARTEIRA);
       return bruto ? JSON.parse(bruto) : null;
     } catch (e) {
       return null;
@@ -175,7 +176,7 @@
 
   function limparCarteira() {
     try {
-      global.sessionStorage.removeItem(CHAVE_CARTEIRA);
+      global.localStorage.removeItem(CHAVE_CARTEIRA);
     } catch (e) {
       /* ignora */
     }
@@ -394,70 +395,61 @@
   /* --------------------------------------------------------- carregar dados */
 
   function requisitarJson(url, opcoes) {
-    return fetch(url, {
+    return fetch(url, Object.assign({
       cache: 'no-store',
-      credentials: 'same-origin',
       headers: { Accept: 'application/json' },
       method: (opcoes && opcoes.method) || 'GET'
-    }).then(function (resposta) {
-      if (resposta.status === 401) {
+    }, opcoes || {})).then(function (resposta) {
+      if (resposta.status === 401 || resposta.status === 403) {
         var naoAutenticado = new Error('Sessão expirada.');
         naoAutenticado.codigo = 'nao_autenticado';
         throw naoAutenticado;
       }
-
-      return resposta
-        .json()
-        .catch(function () {
-          return {};
-        })
-        .then(function (corpo) {
-          if (!resposta.ok) {
-            var falha = new Error(
-              (corpo && corpo.mensagem) || 'A API respondeu HTTP ' + resposta.status + '.'
-            );
-            falha.codigo = (corpo && corpo.erro) || 'http';
-            falha.status = resposta.status;
-            falha.corpo = corpo;
-            throw falha;
-          }
-          return corpo;
-        });
+      return resposta.json().catch(function () { return {}; }).then(function (corpo) {
+        if (!resposta.ok) {
+          var falha = new Error((corpo && (corpo.mensagem || corpo.message)) || 'A API respondeu HTTP ' + resposta.status + '.');
+          falha.codigo = (corpo && corpo.erro) || 'http';
+          falha.status = resposta.status;
+          falha.corpo = corpo;
+          throw falha;
+        }
+        return corpo;
+      });
     });
   }
 
   /**
-   * Busca os dados reais da carteira no servidor local, que por sua vez
-   * consulta a API da B3 com o token obtido no login. Não existe fallback
-   * com dados fictícios: sem sessão válida, a promessa é rejeitada.
+   * Busca os dados reais da carteira direto na API da B3 (frontend-only).
+   * Requer token salvo no localStorage (B3.api.salvarToken).
    */
   function carregarDados() {
-    return Promise.all([
-      requisitarJson('../../../api/carteira'),
-      requisitarJson('../../../api/ativos')
-    ]).then(function (resultados) {
+    if (!global.B3 || !global.B3.api) {
+      return Promise.reject(new Error('Módulo de API não carregado (assets/js/api.js).'));
+    }
+    return global.B3.api.montarCarteira().then(function (resultado) {
       return {
-        carteira: resultados[0],
-        ativos: resultados[1],
+        carteira: resultado.carteira,
+        ativos: resultado.ativos,
         origem: 'b3'
       };
     });
   }
 
   function obterSessaoRemota() {
-    return requisitarJson('../../../api/sessao').catch(function () {
-      return { autenticado: false };
-    });
+    var temToken = !!(global.B3 && global.B3.api && global.B3.api.temToken());
+    var sessao = obterSessao();
+    if (temToken && sessao) return Promise.resolve({ autenticado: true, investidor: sessao });
+    if (temToken) return Promise.resolve({ autenticado: true, investidor: null });
+    return Promise.resolve({ autenticado: false });
   }
 
   function sair() {
-    return fetch('../../../api/logout', {
-      method: 'POST',
-      credentials: 'same-origin',
-      headers: { Accept: 'application/json' }
-    }).catch(function () {
-      return null;
-    });
+    try {
+      if (global.B3 && global.B3.api) global.B3.api.limparToken();
+      encerrarSessao();
+      limparCarteira();
+    } catch (e) {}
+    return Promise.resolve();
   }
 
   /* ---------------------------------------------------- busca de ativo (header) */
@@ -647,7 +639,17 @@
     if (botaoSair && !botaoSair.dataset.b3Bound) {
       botaoSair.dataset.b3Bound = '1';
       botaoSair.addEventListener('click', function () {
-        sair().finally(function () { encerrarSessao(); window.location.href = '/login/'; });
+        sair().finally(function () {
+          encerrarSessao();
+          // calcula raiz do app com base no script api.js (funciona em GH Pages subpasta e local)
+          var root = './';
+          var scripts = document.getElementsByTagName('script');
+          for (var i = 0; i < scripts.length; i++) {
+            var src = scripts[i].getAttribute('src') || '';
+            if (src.indexOf('assets/js/api.js') !== -1) { root = src.replace('assets/js/api.js', ''); break; }
+          }
+          window.location.href = new URL(root + 'login/', window.location.href).href;
+        });
       });
     }
     var nomeEl = document.getElementById('nome-usuario') || document.getElementById('nome-investidor');
@@ -681,6 +683,7 @@
 
   limparDadosAntigos();
 
+  var api = global.B3 && global.B3.api; // preserva B3.api
   global.B3 = {
     CORES: CORES,
     formatarMoeda: formatarMoeda,
@@ -704,6 +707,10 @@
     obterSessaoRemota: obterSessaoRemota,
     sair: sair,
     requisitarJson: requisitarJson,
-    configurarBuscaTicker: configurarBuscaTicker
+    configurarBuscaTicker: configurarBuscaTicker,
+    normalizarTickerBusca: normalizarTickerBusca,
+    detectarTipoAtivo: detectarTipoAtivo,
+    urlInvestidor10: urlInvestidor10,
+    api: api
   };
 })(window);

@@ -47,25 +47,14 @@
   }
 
   /**
-   * Pede ao servidor os parâmetros públicos do B2C da B3. O `client_id` é
-   * lido do ambiente oficial da B3 (assets/environment.json) a cada sessão
-   * e nunca fica fixo no JavaScript.
+   * Carrega parâmetros públicos do B2C a partir do endpoints.json local
+   * (e tenta complementar com o ambiente oficial da B3).
    */
   function carregarConfiguracaoLogin() {
-    return fetch('../api/configuracao-login', {
-      method: 'GET',
-      credentials: 'same-origin',
-      headers: { Accept: 'application/json' }
-    })
-      .then(function (resposta) {
-        if (!resposta.ok) return null;
-        return resposta.json().catch(function () {
-          return null;
-        });
-      })
-      .catch(function () {
-        return null;
-      });
+    if (window.B3 && window.B3.api && window.B3.api.obterConfiguracaoLogin) {
+      return window.B3.api.obterConfiguracaoLogin().catch(function () { return null; });
+    }
+    return Promise.resolve(null);
   }
 
   /**

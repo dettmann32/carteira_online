@@ -11,7 +11,7 @@
 <body>
   <header class="topo app-topo">
     <div class="topo__conteudo">
-      <a class="marca" href="/minha-carteira/visao-geral/produto/" aria-label="Área do Investidor B3">
+      <a class="marca" href="../minha-carteira/visao-geral/produto/" aria-label="Área do Investidor B3">
         <span class="marca__logo" aria-hidden="true">B3</span>
         <span class="marca__nome">
           <strong>Área do Investidor</strong>
@@ -20,10 +20,10 @@
       </a>
 
       <nav class="app-topo__nav" aria-label="Navegação principal">
-        <a class="aba" href="/minha-carteira/visao-geral/produto/">Minha carteira</a>
-        <a class="aba" href="/estatisticas/">Estatísticas</a>
-        <a class="aba aba--ativa" href="/mapa/" aria-current="page">Mapa de calor</a>
-        <a class="aba" href="/proventos/">Proventos</a>
+        <a class="aba" href="../minha-carteira/visao-geral/produto/">Minha carteira</a>
+        <a class="aba" href="../estatisticas/">Estatísticas</a>
+        <a class="aba aba--ativa" href="./" aria-current="page">Mapa de calor</a>
+        <a class="aba" href="../proventos/">Proventos</a>
         <a class="aba" href="#" data-recurso="Extratos">Extratos</a>
         <a class="aba" href="#" data-recurso="Relatórios">Relatórios</a>
       </nav>
@@ -94,6 +94,7 @@
     </p>
   </main>
 
+  <script src="../assets/js/api.js"></script>
   <script src="../assets/js/comum.js"></script>
   <script>
     document.querySelectorAll('[data-recurso]').forEach(function (link) {

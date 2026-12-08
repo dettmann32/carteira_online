@@ -1,8 +1,7 @@
 /* ==========================================================================
    Minha Carteira — visão geral
-   Consome /api/carteira e /api/ativos. Essas rotas são servidas por
-   server.js, que consulta a API real da B3 com o token obtido no login.
-   Não há dados fictícios: sem sessão válida a página volta ao login.
+   Versão estática: consulta a API da B3 direto do navegador usando o token
+   salvo no localStorage. Endpoints externos em assets/data/endpoints.json.
    ========================================================================== */
 
 (function () {
@@ -638,6 +637,10 @@
       sessao = info.investidor;
       B3.salvarSessao(sessao);
       renderizarIdentificacao();
+    } else if (!info || !info.autenticado) {
+      // sem token salvo: volta para login
+      window.location.replace('../../../login2/');
+      return;
     }
   });
 

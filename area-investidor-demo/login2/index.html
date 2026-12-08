@@ -43,8 +43,8 @@
       </span>
 
       <h1 id="titulo-senha">Seja bem-vindo de volta</h1>
-      <p class="cartao-login__subtitulo">
-        Identificamos seu cadastro. Agora digite sua senha de acesso.
+      <p class="cartao-login__subtitulo" id="subtitulo-login2">
+        Você será redirecionado para o login oficial da B3 para entrar com segurança.
       </p>
 
       <div class="documento-mostrado">
@@ -55,57 +55,58 @@
         <a href="../login/" id="link-trocar">Trocar CPF</a>
       </div>
 
-      <form id="form-senha" novalidate>
-        <div class="campo" id="campo-senha">
-          <label for="senha">Senha</label>
-          <div class="campo__controle">
-            <input
-              id="senha"
-              name="senha"
-              type="password"
-              autocomplete="current-password"
-              placeholder="Digite sua senha"
-              aria-describedby="erro-senha ajuda-senha"
-              required
-            />
-            <span class="campo__sufixo">
-              <button
-                class="campo__acao"
-                type="button"
-                id="botao-mostrar"
-                aria-pressed="false"
-                aria-controls="senha"
-              >Mostrar</button>
-            </span>
-          </div>
-          <p class="campo__erro" id="erro-senha" role="alert">Informe a sua senha.</p>
-        </div>
-
-        <p class="ajuda" id="ajuda-senha">
-          A senha é enviada ao servidor local e usada uma única vez para autenticar na B3.
-        </p>
-
-        <button class="botao" type="submit" id="botao-entrar">
-          Entrar
+      <form id="form-token" novalidate>
+        <button class="botao" type="button" id="botao-login-b3" style="margin-bottom:12px;">
+          Entrar com a B3
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true">
             <path d="M5 12h13m0 0-5-5m5 5-5 5" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
           </svg>
         </button>
+
+        <div class="divisor">ou use um token manualmente</div>
+
+        <div class="campo" id="campo-token">
+          <label for="token">Token de acesso da B3 (Bearer) — opcional</label>
+          <div class="campo__controle">
+            <textarea
+              id="token"
+              name="token"
+              rows="3"
+              placeholder="Cole aqui o access_token (apenas se não usar o login automático)"
+              aria-describedby="erro-token ajuda-token"
+              style="width:100%;resize:vertical;padding:12px;border:1px solid #cfd8e3;border-radius:8px;font:inherit;"
+            ></textarea>
+          </div>
+          <p class="campo__erro" id="erro-token" role="alert">Informe o token de acesso.</p>
+        </div>
+
+        <p class="ajuda" id="ajuda-token">
+          O login automático redireciona para a B3 e volta com o token. O token fica salvo apenas no <strong>localStorage</strong> deste navegador.
+        </p>
+
+        <button class="botao botao--secundario" type="submit" id="botao-entrar">
+          Usar token manual
+        </button>
       </form>
 
-      <div class="divisor">ou</div>
-
-      <p class="ajuda" style="margin:0; text-align:center;">
-        <a href="#" id="link-esqueci">Esqueci minha senha</a>
-      </p>
+      <details style="margin-top:14px;">
+        <summary style="cursor:pointer;color:#0f5bd7;">Como funciona o login automático?</summary>
+        <div class="ajuda" style="margin-top:10px;text-align:left;line-height:1.5;">
+          Ao clicar em <strong>Entrar com a B3</strong>, você é levado ao login oficial da B3 (Azure AD B2C).
+          Depois de autenticar, a B3 redireciona de volta para este site (<code>/auth/callback/</code>) e o token é capturado automaticamente.
+          <br><br>
+          <em>Importante:</em> isso depende de a B3 aceitar o endereço deste site como redirect e de o endpoint de token permitir CORS. Se não funcionar, use o modo de token manual ou configure <code>corsProxy</code>/<code>redirectUriCallback</code> em <code>assets/data/endpoints.json</code>.
+        </div>
+      </details>
 
       <footer class="rodape-login">
-        <p><strong>Autenticação real.</strong> O login é processado pelo Azure AD B2C da B3.</p>
-        <p>A senha não é gravada; ela é descartada assim que o token é obtido.</p>
+        <p><strong>Sem servidor.</strong> As chamadas são feitas direto do navegador para a B3.</p>
+        <p>Nenhum dado é enviado para terceiros por este projeto; o token fica só no seu localStorage.</p>
       </footer>
     </section>
   </main>
 
+  <script src="../assets/js/api.js"></script>
   <script src="../assets/js/comum.js"></script>
   <script src="../assets/js/login2.js"></script>
 </body>

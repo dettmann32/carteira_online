@@ -1,0 +1,31 @@
+{
+  "corsProxy": "",
+  "b3": {
+    "ambiente": "https://www.investidor.b3.com.br/assets/environment.json",
+    "loginEndpoint": "https://b3investidor.b2clogin.com/b3Investidor.onmicrosoft.com/oauth2/v2.0/authorize",
+    "tokenEndpoint": "https://b3investidor.b2clogin.com/b3Investidor.onmicrosoft.com/oauth2/v2.0/token",
+    "policy": "B2C_1A_SIGN_IN",
+    "redirectUri": "https://www.investidor.b3.com.br",
+    "clientId": "711b0677-3672-4464-b183-76734fb21907",
+    "scope": "openid https://b3Investidor.onmicrosoft.com/802348e6-6f23-4d99-9445-45836861cdf4/Read.All",
+    "apiGateway": "https://investidor.b3.com.br/",
+    "carteiraResumo": "https://investidor.b3.com.br/negocio-home/api/home/v1/minha-carteira/resumo",
+    "carteiraTotalAcumulado": "https://investidor.b3.com.br/negocio-home/api/home/v1/minha-carteira/total-acumulado",
+    "carteiraAgrupamento": "https://investidor.b3.com.br/negocio-home/api/home/v3/minha-carteira",
+    "posicaoAgrupamento": "https://investidor.b3.com.br/negocio-posicao/api/extrato-posicao/v1/minha-carteira",
+    "posicaoV2": "https://investidor.b3.com.br/negocio-posicao/api/extrato-posicao/v2/posicao",
+    "extratoAtivos": "https://investidor.b3.com.br/negocio-posicao/api/extrato-posicao/v1/minha-carteira/ativos",
+    "proventosResumo": "https://investidor.b3.com.br/negocio-eventosprovisionados/api/extrato-eventos-provisionados/v1/proventos/investidor/resumo",
+    "proventosExtrato": "https://investidor.b3.com.br/negocio-eventosprovisionados/api/extrato-eventos-provisionados/v1/proventos/investidor",
+    "redirectUriCallback": ""
+  },
+  "mercado": {
+    "yahooChart": "https://query1.finance.yahoo.com/v8/finance/chart/",
+    "bcbCdi": "https://api.bcb.gov.br/dados/serie/bcdata.sgs.12/dados",
+    "b3Indice": "https://sistemaswebb3-listados.b3.com.br/indexStatisticsProxy/IndexCall/GetPortfolioDay/"
+  },
+  "links": {
+    "siteB3": "https://www.investidor.b3.com.br",
+    "investidor10": "https://investidor10.com.br/"
+  }
+}

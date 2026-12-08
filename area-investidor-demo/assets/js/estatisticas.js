@@ -124,14 +124,13 @@
     const response = await fetch(url);
     const json = await response.json().catch(() => ({}));
     if (!response.ok) {
-      throw new Error(json.mensagem || `${descricao}: HTTP ${response.status}`);
+      throw new Error((json && (json.mensagem || json.message)) || `${descricao}: HTTP ${response.status}`);
     }
     return json;
   }
 
   async function yahooChart(ticker, range = '5y', interval = '1d') {
-    const params = new URLSearchParams({ ticker, range, interval });
-    const json = await respostaJson(`/api/mercado/yahoo?${params}`, `Yahoo Finance (${ticker})`);
+    const json = await B3.api.mercado.yahoo(ticker, range, interval);
     const result = json.chart && json.chart.result && json.chart.result[0];
     if (!result) throw new Error(`Sem série histórica para ${ticker}`);
     const timestamps = result.timestamp || [];
@@ -146,8 +145,7 @@
   async function buscarCDI(inicio, fim) {
     const inicioBR = inicio.split('-').reverse().join('/');
     const fimBR = fim.split('-').reverse().join('/');
-    const params = new URLSearchParams({ dataInicial: inicioBR, dataFinal: fimBR });
-    const dados = await respostaJson(`/api/mercado/cdi?${params}`, 'Banco Central (CDI)');
+    const dados = await B3.api.mercado.cdi(inicioBR, fimBR);
     return dados.map(item => ({
       date: item.data.split('/').reverse().join('-'),
       value: Number(String(item.valor).replace(',', '.'))
@@ -155,8 +153,7 @@
   }
 
   async function ifixChart(anos = 10) {
-    const params = new URLSearchParams({ anos: String(anos) });
-    const json = await respostaJson(`/api/mercado/ifix?${params}`, 'B3 (IFIX)');
+    const json = await B3.api.mercado.ifix(anos);
     const serie = Array.isArray(json.serie) ? json.serie : [];
     return serie.map(p => ({
       date: p.data,

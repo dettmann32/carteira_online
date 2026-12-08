@@ -9,18 +9,8 @@ echo   Area do Investidor B3 - Inicializador
 echo ==========================================
 echo.
 
-REM --- Verifica git ---
-where git >nul 2>nul
-if %errorlevel% neq 0 (
-    echo [ERRO] git nao encontrado.
-    echo [INFO] Instale o git: https://git-scm.com/download/win
-    echo [INFO] Depois de instalar, feche esta janela e rode start.bat novamente.
-    pause
-    exit /b 1
-)
-echo [OK] git encontrado
-git --version
-echo.
+
+
 
 REM --- Verifica node ---
 where node >nul 2>nul
@@ -33,16 +23,6 @@ if %errorlevel% neq 0 (
 )
 echo [OK] Node.js encontrado
 node --version
-echo.
-
-REM --- Pull do repositorio (master) ---
-echo [INFO] Atualizando repositorio...
-git pull origin master
-if !errorlevel! neq 0 (
-    echo [ERRO] Falha no git pull. Verifique se o repositorio esta clonado.
-    pause
-    exit /b 1
-)
 echo.
 
 REM --- Inicia servidor (node_modules versionado, sem npm install) ---
