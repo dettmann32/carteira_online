@@ -932,14 +932,13 @@ td.rentabilidade--neutra { color: var(--texto-suave); }
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.tabela--grupo th:nth-child(1) { width: 27%; }
-.tabela--grupo th:nth-child(2) { width: 14%; }
-.tabela--grupo th:nth-child(3) { width: 9%; }
+.tabela--grupo th:nth-child(1) { width: 28%; }
+.tabela--grupo th:nth-child(2) { width: 12%; }
+.tabela--grupo th:nth-child(3) { width: 12%; }
 .tabela--grupo th:nth-child(4) { width: 12%; }
 .tabela--grupo th:nth-child(5) { width: 12%; }
-.tabela--grupo th:nth-child(6) { width: 11%; }
-.tabela--grupo th:nth-child(7) { width: 7%; }
-.tabela--grupo th:nth-child(8) { width: 8%; }
+.tabela--grupo th:nth-child(6) { width: 10%; }
+.tabela--grupo th:nth-child(7) { width: 14%; }
 .tabela--grupo tbody tr:last-child td { border-bottom: 0; }
 
 .ativo-celula__nome--linha {
@@ -961,16 +960,16 @@ td.rentabilidade--neutra { color: var(--texto-suave); }
   .tabela--grupo td:last-child { padding-right: 12px; }
   .tabela--grupo th:nth-child(2),
   .tabela--grupo td:nth-child(2),
-  .tabela--grupo th:nth-child(7),
-  .tabela--grupo td:nth-child(7) { display: none; }
+  .tabela--grupo th:nth-child(5),
+  .tabela--grupo td:nth-child(5) { display: none; }
 }
 
 @media (max-width: 620px) {
   .tabela--grupo { font-size: 12px; }
+  .tabela--grupo th:nth-child(3),
+  .tabela--grupo td:nth-child(3),
   .tabela--grupo th:nth-child(4),
-  .tabela--grupo td:nth-child(4),
-  .tabela--grupo th:nth-child(5),
-  .tabela--grupo td:nth-child(5) { display: none; }
+  .tabela--grupo td:nth-child(4) { display: none; }
 }
 
 @media (max-width: 720px) {

@@ -140,7 +140,6 @@ function linhaDoAtivo(ativo, estado) {
     escapar(nome) +
     '</a>' +
     '</td>' +
-    '<td>' + escapar(ativo.instituicao || '—') + '</td>' +
     '<td class="num">' + (quantidade > 0 ? B3.formatarNumero(quantidade) : '—') + '</td>' +
     '<td class="num">' + (precoMedio > 0 ? (estado.esconderValores ? '••••••' : B3.formatarMoeda(precoMedio)) : '—') + '</td>' +
     '<td class="num">' + (precoAtual > 0 ? (estado.esconderValores ? '••••••' : B3.formatarMoeda(precoAtual)) : '—') + '</td>' +
@@ -208,7 +207,6 @@ function cabecalhoDoGrupo(grupo, estado) {
     '<table class="tabela tabela--grupo">' +
     '<thead><tr>' +
     '<th scope="col">Ativo / produto</th>' +
-    '<th scope="col">Instituição</th>' +
     '<th scope="col" class="num">Quantidade</th>' +
     '<th scope="col" class="num" title="Preço médio pago por cota/ação">Preço médio</th>' +
     '<th scope="col" class="num" title="Preço atual por cota/ação">Preço atual</th>' +
