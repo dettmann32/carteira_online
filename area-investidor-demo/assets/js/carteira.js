@@ -14,7 +14,41 @@
 
   var sessao = B3.obterSessao();
 
-  /* ------------------------------------------------------------------ estado */
+  /* --------------------------------------------------------------- cache */
+
+  var CHAVE_CACHE = 'b3.carteira.cache';
+  var TEMPO_CACHE_MS = 5 * 60 * 1000; // 5 minutos
+
+  function lerCache() {
+    try {
+      var bruto = localStorage.getItem(CHAVE_CACHE);
+      if (!bruto) return null;
+      var cache = JSON.parse(bruto);
+      if (!cache || !cache.data || !cache.timestamp) return null;
+      var idade = Date.now() - new Date(cache.timestamp).getTime();
+      if (idade > TEMPO_CACHE_MS) return null;
+      return cache.data;
+    } catch (e) {
+      return null;
+    }
+  }
+
+  function salvarCache(dados) {
+    try {
+      localStorage.setItem(CHAVE_CACHE, JSON.stringify({
+        data: dados,
+        timestamp: new Date().toISOString()
+      }));
+    } catch (e) { /* ignora */ }
+  }
+
+  function limparCache() {
+    try {
+      localStorage.removeItem(CHAVE_CACHE);
+    } catch (e) { /* ignora */ }
+  }
+
+  /* --------------------------------------------------------------- estado */
 
   var estado = {
     carteira: null,
@@ -631,12 +665,16 @@
     renderizarTabela();
   }
 
-  function aplicarDados(resultado) {
+  function aplicarDados(resultado, salvarNoCache) {
     estado.carteira = resultado.carteira || {};
     estado.ativos = (resultado.ativos && resultado.ativos.ativos) || [];
     estado.origem = resultado.origem;
     estado.erro = null;
     estado.carregando = false;
+
+    if (salvarNoCache) {
+      salvarCache(resultado);
+    }
 
     /* Guarda a carteira inteira para a simulação na página Estatísticas. */
     B3.salvarCarteira({
@@ -674,9 +712,19 @@
         '<span class="spinner" style="width:14px;height:14px;border-width:2px"></span> Atualizando';
     }
 
+    /* Se não for atualização forçada, tenta usar cache */
+    if (!mostrarFeedback) {
+      var cache = lerCache();
+      if (cache) {
+        aplicarDados(cache, false);
+        if (mostrarFeedback) B3.toast('Dados carregados do cache (menos de 5 min).');
+        return Promise.resolve();
+      }
+    }
+
     return B3.carregarDados()
       .then(function (resultado) {
-        aplicarDados(resultado);
+        aplicarDados(resultado, true);
         if (mostrarFeedback) B3.toast('Dados reais da B3 atualizados.');
       })
       .catch(function (erro) {
