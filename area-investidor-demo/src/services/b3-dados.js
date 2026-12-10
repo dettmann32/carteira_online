@@ -45,6 +45,153 @@ async function mapaLimitado(itens, limite, funcao) {
   return resultados;
 }
 
+/**
+ * O endpoint de rentabilidade devolve grupos por tipo de produto
+ * (`[{ descTpProduto, rentabilidades: [...] }]`). Achata os grupos em uma
+ * única lista de ativos.
+ */
+function itensDeRentabilidade(resposta) {
+  const corpo =
+    resposta && Object.prototype.hasOwnProperty.call(resposta, 'data')
+      ? resposta.data
+      : resposta;
+
+  const grupos = Array.isArray(corpo)
+    ? corpo
+    : (corpo && (corpo.itens || corpo.grupos)) || [];
+
+  const itens = [];
+  grupos.forEach((grupo) => {
+    if (!grupo) return;
+
+    if (Array.isArray(grupo.rentabilidades)) {
+      itens.push(...grupo.rentabilidades);
+      return;
+    }
+
+    if (Array.isArray(grupo.ativos)) {
+      itens.push(...grupo.ativos);
+      return;
+    }
+
+    if (grupo.codAtivo != null || grupo.custo != null) itens.push(grupo);
+  });
+
+  return itens;
+}
+
+/** Custo médio pago por cota/ação informado pelo endpoint de rentabilidade. */
+function custoMedioDaRentabilidade(item) {
+  const bruto =
+    item.custo != null
+      ? item.custo
+      : item.custoMedio != null
+        ? item.custoMedio
+        : item.custoFormatado != null
+          ? item.custoFormatado
+          : item.custoMedioFormatado;
+  const valor = numeroBR(bruto);
+  return Number.isFinite(valor) && valor > 0 ? valor : 0;
+}
+
+function somarDiasNaData(dataISO, dias) {
+  const [ano, mes, dia] = String(dataISO).split('-').map(Number);
+  const data = new Date(Date.UTC(ano, mes - 1, dia));
+  data.setUTCDate(data.getUTCDate() + dias);
+  return data.toISOString().slice(0, 10);
+}
+
+/** A B3 aceita, no máximo, uma janela de 10 anos no extrato de negociação. */
+function inicioJanelaNegociacao(dataFim) {
+  const [ano, mes, dia] = String(dataFim).split('-').map(Number);
+  const data = new Date(Date.UTC(ano - 10, mes - 1, dia));
+  data.setUTCDate(data.getUTCDate() + 1);
+  return data.toISOString().slice(0, 10);
+}
+
+/**
+ * Código do ativo em uma negociação. Compras fracionárias vêm com o sufixo
+ * `F` (ex.: `PETR4F`) e precisam ser cruzadas com o código da custódia
+ * (`PETR4`).
+ */
+function codigoDaNegociacao(item) {
+  let codigo = String(item && item.codigoNegociacao ? item.codigoNegociacao : '')
+    .trim()
+    .toUpperCase();
+  if (!codigo) return '';
+
+  const mercado = String(item.mercado || '').toLowerCase();
+  if (/fracion/.test(mercado) && codigo.length > 5 && codigo.endsWith('F')) {
+    codigo = codigo.slice(0, -1);
+  }
+
+  return codigo;
+}
+
+/**
+ * Calcula o preço médio pago por ativo a partir do histórico de negociações
+ * da B3, usando o método da média ponderada móvel: compras entram pelo valor
+ * efetivamente pago e vendas saem pelo preço médio vigente.
+ *
+ * Devolve `{ CODIGO: { precoMedio, quantidade } }`. A quantidade resultante
+ * serve para conferir se o histórico cobre a custódia atual: se for menor,
+ * faltam negociações antigas e o preço médio não deve ser exibido.
+ */
+function calcularPrecosMediosDaNegociacao(negociacoes) {
+  const estadoPorCodigo = {};
+  const ordenadas = (negociacoes || []).slice().sort((a, b) => {
+    return String(a.data || '').localeCompare(String(b.data || ''));
+  });
+
+  ordenadas.forEach((item) => {
+    const codigo = codigoDaNegociacao(item);
+    const quantidade = Number(item.quantidade) || 0;
+    if (!codigo || quantidade <= 0) return;
+
+    const tipo = String(item.tipoMovimentacao || '').toLowerCase();
+    const estado = estadoPorCodigo[codigo] || { quantidade: 0, custo: 0 };
+
+    if (/venda/.test(tipo)) {
+      if (estado.quantidade <= 0) return;
+      const medio = estado.custo / estado.quantidade;
+      const vendida = Math.min(quantidade, estado.quantidade);
+      estado.custo -= medio * vendida;
+      estado.quantidade -= vendida;
+      if (estado.quantidade <= 0) {
+        estado.quantidade = 0;
+        estado.custo = 0;
+      }
+    } else if (/compra/.test(tipo)) {
+      const valor = Number(item.valor);
+      const total =
+        Number.isFinite(valor) && valor > 0
+          ? valor
+          : (Number(item.preco) || 0) * quantidade;
+      estado.quantidade += quantidade;
+      estado.custo += total;
+    } else {
+      // Bonificações, transferências etc. não têm preço pago; ignoramos para
+      // não inventar custo.
+      return;
+    }
+
+    estadoPorCodigo[codigo] = estado;
+  });
+
+  const precos = {};
+  Object.keys(estadoPorCodigo).forEach((codigo) => {
+    const estado = estadoPorCodigo[codigo];
+    if (estado.quantidade > 0 && estado.custo > 0) {
+      precos[codigo] = {
+        precoMedio: estado.custo / estado.quantidade,
+        quantidade: estado.quantidade
+      };
+    }
+  });
+
+  return precos;
+}
+
 /** Data de referência (D-1) no fuso de São Paulo, no formato YYYY-MM-DD. */
 function dataReferenciaPosicaoV2(agora = new Date()) {
   const sp = new Date(agora.toLocaleString('en-US', { timeZone: 'America/Sao_Paulo' }));
@@ -193,8 +340,162 @@ function criarServicoCarteira({ config, cliente }) {
     return ativos;
   }
 
-  /** Preenche o preço médio cruzando o código com o v1/ativos (custo pago). */
+  /** Custo médio pago, por código, vindo do endpoint de rentabilidade da B3. */
+  async function carregarCustoMedioRentabilidade(token) {
+    const resposta = await clienteB3.apiB3(
+      '/negocio-rentabilidade/api/v3/ativo',
+      token
+    );
+
+    const custoPorCodigo = {};
+    itensDeRentabilidade(resposta).forEach((item) => {
+      const chave = String(item.codAtivo || item.codigo || '')
+        .trim()
+        .toUpperCase();
+      const medio = custoMedioDaRentabilidade(item);
+      if (chave && medio > 0 && !custoPorCodigo[chave]) {
+        custoPorCodigo[chave] = medio;
+      }
+    });
+
+    return custoPorCodigo;
+  }
+
+  /**
+   * Histórico de negociações (compras e vendas) da B3. É a fonte usada para
+   * calcular o preço médio quando a API de rentabilidade não devolve custo.
+   */
+  async function carregarNegociacoes(token, dataFim = dataReferenciaPosicaoV2()) {
+    const limitePaginas = 80;
+
+    async function baixar(fim) {
+      const dataInicio = inicioJanelaNegociacao(fim);
+      const negociacoes = [];
+      let pagina = 1;
+      let totalPaginas = 1;
+
+      do {
+        const parametros = new URLSearchParams({
+          dataInicio,
+          dataFim: fim,
+          pagina: String(pagina)
+        });
+
+        const resposta = await clienteB3.apiB3(
+          '/negocio-negociacaoativos/api/extrato-negociacao-ativos/v1/negociacao-ativos/' +
+            pagina +
+            '?' +
+            parametros.toString(),
+          token
+        );
+
+        const corpo =
+          resposta && Object.prototype.hasOwnProperty.call(resposta, 'data')
+            ? resposta.data
+            : resposta;
+
+        const grupos = (corpo && corpo.itens) || [];
+        grupos.forEach((grupo) => {
+          (grupo.negociacaoAtivos || []).forEach((item) => {
+            negociacoes.push({ ...item, data: grupo.data });
+          });
+        });
+
+        // A B3 devolve 200 com `excecoes` quando a data final é posterior à
+        // última carga (comum em fins de semana/feriados). Nesse caso vale
+        // recuar um dia em vez de considerar que não há negociações.
+        const excecoes = (corpo && corpo.excecoes) || [];
+        if (excecoes.length) {
+          const falha = new Error(
+            'A B3 não retornou o extrato de negociação para ' + fim + '.'
+          );
+          falha.semCarga = true;
+          throw falha;
+        }
+
+        totalPaginas = Number(corpo && corpo.totalPaginas) || 1;
+        pagina++;
+      } while (pagina <= totalPaginas && pagina <= limitePaginas);
+
+      return negociacoes;
+    }
+
+    // A B3 recusa uma data final posterior à última carga do sistema (o que
+    // acontece em fins de semana/feriados). Nesses casos recuamos um dia.
+    let fim = dataFim;
+    for (let tentativa = 0; tentativa < 8; tentativa++) {
+      try {
+        return await baixar(fim);
+      } catch (erro) {
+        const corpo = String((erro && erro.corpo) || '');
+        if (tentativa < 7 && (erro.semCarga || corpo.includes('data de carga'))) {
+          fim = somarDiasNaData(fim, -1);
+          continue;
+        }
+        throw erro;
+      }
+    }
+
+    return [];
+  }
+
+  async function carregarCustoMedioNegociacao(token) {
+    return calcularPrecosMediosDaNegociacao(await carregarNegociacoes(token));
+  }
+
+  /**
+   * Preenche o preço médio pago por cota/ação cruzando o código do ativo.
+   * Fontes, em ordem: custo informado pela rentabilidade da B3; histórico de
+   * negociações da B3 (média ponderada móvel); e, por último, o v1/ativos.
+   */
   async function aplicarCustoMedio(ativos, produtos, token) {
+    const preencher = (custoPorCodigo) => {
+      let preenchidos = 0;
+
+      ativos.forEach((ativo) => {
+        const chave = String(ativo.codigo || '').trim().toUpperCase();
+        const info = chave ? custoPorCodigo[chave] : null;
+        if (!info) return;
+
+        const medio = typeof info === 'number' ? info : info.precoMedio;
+        if (!(medio > 0)) return;
+
+        // Se o histórico calculado tem menos cotas do que a custódia, faltam
+        // negociações antigas: melhor deixar "—" do que inventar um custo.
+        if (typeof info === 'object' && info.quantidade != null) {
+          const emCustodia = Number(ativo.quantidade) || 0;
+          if (emCustodia > 0 && info.quantidade + 1e-6 < emCustodia) return;
+        }
+
+        if (!(ativo.precoMedio > 0)) {
+          ativo.precoMedio = medio;
+          preenchidos++;
+        }
+      });
+
+      return preenchidos;
+    };
+
+    const faltando = () => ativos.some((ativo) => !(ativo.precoMedio > 0));
+
+    try {
+      const custoPorCodigo = await carregarCustoMedioRentabilidade(token);
+      preencher(custoPorCodigo);
+    } catch {
+      /* tenta o histórico de negociações abaixo */
+    }
+
+    if (faltando()) {
+      try {
+        const custoPorCodigo = await carregarCustoMedioNegociacao(token);
+        preencher(custoPorCodigo);
+      } catch {
+        /* tenta a fonte alternativa abaixo */
+      }
+    }
+
+    if (!produtos.length || !faltando()) return ativos;
+
     try {
       const detalhadosV1 = await carregarAtivosDetalhados(produtos, token);
       const custoPorCodigo = {};
@@ -205,15 +506,12 @@ function criarServicoCarteira({ config, cliente }) {
         if (chave && medio > 0 && !custoPorCodigo[chave]) custoPorCodigo[chave] = medio;
       });
 
-      ativos.forEach((ativo) => {
-        const chave = String(ativo.codigo || '').trim().toUpperCase();
-        if (chave && custoPorCodigo[chave]) ativo.precoMedio = custoPorCodigo[chave];
-      });
-
-      return ativos;
+      preencher(custoPorCodigo);
     } catch {
-      return ativos;
+      /* mantém os preços médios já conhecidos */
     }
+
+    return ativos;
   }
 
   async function montarDadosReais(sessao) {
@@ -361,7 +659,7 @@ function criarServicoCarteira({ config, cliente }) {
       ativosDetalhados = [];
     }
 
-    if (ativosDetalhados.length && produtos.length) {
+    if (ativosDetalhados.length) {
       await aplicarCustoMedio(ativosDetalhados, produtos, token);
     }
 
@@ -501,5 +799,9 @@ module.exports = {
   criarServicoCarteira,
   desembrulhar,
   mapaLimitado,
-  dataReferenciaPosicaoV2
+  dataReferenciaPosicaoV2,
+  itensDeRentabilidade,
+  custoMedioDaRentabilidade,
+  codigoDaNegociacao,
+  calcularPrecosMediosDaNegociacao
 };

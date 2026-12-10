@@ -19,7 +19,15 @@ const { ArmazenamentoSessoes } = require('../src/services/sessions');
 const { criarLimitadorTentativas, ipDaRequisicao } = require('../src/middleware/rate-limit');
 const { criarServicoMercado, dataValida } = require('../src/services/mercado');
 const { criarClienteB3 } = require('../src/services/b3-client');
-const { dataReferenciaPosicaoV2, mapaLimitado } = require('../src/services/b3-dados');
+const {
+  criarServicoCarteira,
+  dataReferenciaPosicaoV2,
+  mapaLimitado,
+  itensDeRentabilidade,
+  custoMedioDaRentabilidade,
+  codigoDaNegociacao,
+  calcularPrecosMediosDaNegociacao
+} = require('../src/services/b3-dados');
 const {
   criarDescobridorAmbienteB2C,
   montarConfiguracaoB2C
@@ -150,6 +158,168 @@ test('normaliza itens e agrupa os filhos quando o grupo não tem valor', () => {
   assert.equal(itens[0].percentual, 10);
   assert.equal(itens[1].id, '2');
   assert.equal(itens[1].valor, 12);
+});
+
+test('extrai o custo médio pago do endpoint de rentabilidade', async () => {
+  const resposta = [
+    {
+      descTpProduto: 'ações',
+      rentabilidades: [
+        { codAtivo: 'PETR4', custo: 31.2, custoFormatado: 'R$ 31,20' },
+        { codAtivo: 'VALE3', custoFormatado: 'R$ 68,10' }
+      ]
+    },
+    {
+      descTpProduto: 'fundos imobiliários',
+      rentabilidades: [{ codAtivo: 'HGLG11', custo: '151.30' }]
+    }
+  ];
+
+  const itens = itensDeRentabilidade(resposta);
+  assert.equal(itens.length, 3);
+  assert.equal(custoMedioDaRentabilidade(itens[0]), 31.2);
+  assert.equal(custoMedioDaRentabilidade(itens[1]), 68.1);
+  assert.equal(custoMedioDaRentabilidade(itens[2]), 151.3);
+
+  const chamadas = [];
+  const servico = criarServicoCarteira({
+    config: configTeste(),
+    cliente: {
+      apiB3: async (caminho) => {
+        chamadas.push(caminho);
+        return resposta;
+      }
+    }
+  });
+
+  const ativos = [
+    { codigo: 'petr4 ', precoMedio: 0 },
+    { codigo: 'VALE3', precoMedio: 0 },
+    { codigo: 'HGLG11', precoMedio: 0 },
+    { codigo: 'ITUB4', precoMedio: 0 }
+  ];
+
+  await servico.aplicarCustoMedio(ativos, [], 'token');
+
+  assert.ok(chamadas[0].includes('/negocio-rentabilidade/api/v3/ativo'));
+  assert.equal(ativos[0].precoMedio, 31.2);
+  assert.equal(ativos[1].precoMedio, 68.1);
+  assert.equal(ativos[2].precoMedio, 151.3);
+  assert.equal(ativos[3].precoMedio, 0);
+});
+
+test('normaliza o código negociado no mercado fracionário', () => {
+  assert.equal(codigoDaNegociacao({ codigoNegociacao: 'BBAS3F', mercado: 'Mercado Fracionário' }), 'BBAS3');
+  assert.equal(codigoDaNegociacao({ codigoNegociacao: 'PETR4', mercado: 'Mercado à Vista' }), 'PETR4');
+  assert.equal(codigoDaNegociacao({ codigoNegociacao: 'ABC', mercado: 'Mercado Fracionário' }), 'ABC');
+  assert.equal(codigoDaNegociacao({}), '');
+});
+
+test('calcula o preço médio pela média ponderada das negociações', () => {
+  const negociacoes = [
+    // Fracionário: 4 + 3 cotas de BBAS3 a preços diferentes.
+    { data: '2026-10-26T00:00:00', tipoMovimentacao: 'Compra', mercado: 'Mercado Fracionário', codigoNegociacao: 'BBAS3F', quantidade: 4, valor: 69.88 },
+    { data: '2026-10-26T00:00:00', tipoMovimentacao: 'Compra', mercado: 'Mercado Fracionário', codigoNegociacao: 'BBAS3F', quantidade: 3, valor: 52.08 },
+    // Venda parcial de VGIR11 deve manter o preço médio das cotas restantes.
+    { data: '2026-10-15T00:00:00', tipoMovimentacao: 'Compra', mercado: 'Mercado à Vista', codigoNegociacao: 'VGIR11', quantidade: 3, valor: 29.01 },
+    { data: '2026-10-16T00:00:00', tipoMovimentacao: 'Compra', mercado: 'Mercado à Vista', codigoNegociacao: 'VGIR11', quantidade: 3, valor: 29.13 },
+    { data: '2026-10-20T00:00:00', tipoMovimentacao: 'Venda', mercado: 'Mercado à Vista', codigoNegociacao: 'VGIR11', quantidade: 3, valor: 28.86 },
+    // Bonificação não tem valor pago e não deve entrar no cálculo.
+    { data: '2026-10-21T00:00:00', tipoMovimentacao: 'Bonificação', mercado: 'Mercado à Vista', codigoNegociacao: 'VGIR11', quantidade: 1, valor: 0 }
+  ];
+
+  const precos = calcularPrecosMediosDaNegociacao(negociacoes);
+
+  // BBAS3: (69,88 + 52,08) / 7 = 17,422857...
+  assert.ok(Math.abs(precos.BBAS3.precoMedio - 121.96 / 7) < 1e-9);
+  assert.equal(precos.BBAS3.quantidade, 7);
+
+  // VGIR11: compras a (29,01 + 29,13) / 6 = 9,69; venda de 3 mantém 9,69.
+  assert.ok(Math.abs(precos.VGIR11.precoMedio - (29.01 + 29.13) / 6) < 1e-9);
+  assert.equal(precos.VGIR11.quantidade, 3);
+
+  // Ativo totalmente vendido não deve aparecer.
+  const vendido = calcularPrecosMediosDaNegociacao([
+    { data: '2026-01-01T00:00:00', tipoMovimentacao: 'Compra', codigoNegociacao: 'XPTO3', quantidade: 2, valor: 20 },
+    { data: '2026-01-02T00:00:00', tipoMovimentacao: 'Venda', codigoNegociacao: 'XPTO3', quantidade: 2, valor: 22 }
+  ]);
+  assert.deepEqual(vendido, {});
+});
+
+test('usa o histórico de negociações quando a rentabilidade não informa custo', async () => {
+  const chamadas = [];
+  const servico = criarServicoCarteira({
+    config: configTeste(),
+    cliente: {
+      apiB3: async (caminho) => {
+        chamadas.push(caminho);
+        if (caminho.includes('/negocio-rentabilidade/')) {
+          throw new Error('sem custo');
+        }
+        return {
+          paginaAtual: 1,
+          totalPaginas: 1,
+          itens: [
+            {
+              data: '2026-10-26T00:00:00',
+              negociacaoAtivos: [
+                { tipoMovimentacao: 'Compra', mercado: 'Mercado Fracionário', codigoNegociacao: 'PETR4F', quantidade: 5, valor: 155.0 }
+              ]
+            }
+          ]
+        };
+      }
+    }
+  });
+
+  const ativos = [
+    { codigo: 'PETR4', quantidade: 5, precoMedio: 0 },
+    // Histórico não cobre a custódia (só 1 negociação de 5 cotas): mantém "—".
+    { codigo: 'VALE3', quantidade: 10, precoMedio: 0 }
+  ];
+
+  await servico.aplicarCustoMedio(ativos, [], 'token');
+
+  assert.ok(chamadas.some((caminho) => caminho.includes('/negocio-negociacaoativos/')));
+  assert.equal(ativos[0].precoMedio, 31);
+  assert.equal(ativos[1].precoMedio, 0);
+});
+
+test('recua um dia quando a B3 ainda não carregou a data final', async () => {
+  let tentativasNegociacao = 0;
+
+  const servico = criarServicoCarteira({
+    config: configTeste(),
+    cliente: {
+      apiB3: async (caminho) => {
+        if (caminho.includes('/negocio-rentabilidade/')) throw new Error('sem custo');
+
+        tentativasNegociacao++;
+        if (tentativasNegociacao === 1) {
+          return { itens: [], totalPaginas: 1, excecoes: ['Negociação Ativos'] };
+        }
+
+        return {
+          itens: [
+            {
+              data: '2026-10-26T00:00:00',
+              negociacaoAtivos: [
+                { tipoMovimentacao: 'Compra', mercado: 'Mercado à Vista', codigoNegociacao: 'PETR4', quantidade: 2, valor: 60 }
+              ]
+            }
+          ],
+          totalPaginas: 1,
+          excecoes: []
+        };
+      }
+    }
+  });
+
+  const ativos = [{ codigo: 'PETR4', quantidade: 2, precoMedio: 0 }];
+  await servico.aplicarCustoMedio(ativos, [], 'token');
+
+  assert.equal(tentativasNegociacao, 2);
+  assert.equal(ativos[0].precoMedio, 30);
 });
 
 test('expira e remove sessões', () => {
@@ -334,6 +504,54 @@ test('cliente da B3 envia token, cache-guid e traduz erros', async () => {
     semRede.apiB3('/rota', 'token'),
     (erro) => erro instanceof ErroApi && erro.tipo === 'rede'
   );
+});
+
+test('usa curl por padrão, sem colocar o token em argumentos', async () => {
+  const config = configTeste();
+  let recebido = null;
+
+  const cliente = criarClienteB3({
+    config,
+    curlImpl: async (url, token, cfg) => {
+      recebido = { url, token, ua: cfg.uaChrome };
+      return { status: 200, texto: '{"data":{"ok":true}}' };
+    }
+  });
+
+  const dados = await cliente.apiB3('/rota?x=1', 'token-secreto');
+  assert.deepEqual(dados, { data: { ok: true } });
+  assert.match(recebido.url, /^https:\/\/investidor\.b3\.com\.br\/rota\?x=1/);
+  assert.match(recebido.url, /cache-guid=/);
+  assert.equal(recebido.token, 'token-secreto');
+
+  const negado = criarClienteB3({
+    config,
+    curlImpl: async () => ({ status: 401, texto: 'negado' })
+  });
+  await assert.rejects(
+    negado.apiB3('/rota', 'token'),
+    (erro) => erro instanceof ErroApi && erro.status === 401 && erro.tipo === 'b3'
+  );
+});
+
+test('cai para o fetch quando o curl não está disponível', async () => {
+  const config = configTeste();
+  let usouFetch = false;
+
+  const cliente = criarClienteB3({
+    config,
+    usarCurl: true,
+    curlImpl: async () => {
+      throw new Error('curl ausente');
+    },
+    fetchImpl: async () => {
+      usouFetch = true;
+      return { ok: true, status: 200, text: async () => '{"fallback":true}' };
+    }
+  });
+
+  assert.deepEqual(await cliente.apiB3('/rota', 'token'), { fallback: true });
+  assert.equal(usouFetch, true);
 });
 
 test('calcula a data D-1 no fuso de São Paulo e executa mapa limitado', async () => {

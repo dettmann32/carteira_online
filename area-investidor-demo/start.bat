@@ -1,7 +1,7 @@
 @echo off
 setlocal enabledelayedexpansion
 
-set PORT=3000
+set PORT=3555
 set URL=http://localhost:%PORT%/minha-carteira/visao-geral/produto/
 
 echo ==========================================

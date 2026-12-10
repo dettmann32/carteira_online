@@ -23,6 +23,7 @@
     esconderValores: false,
     busca: '',
     classe: '',
+    gruposAbertos: {},
     carregando: true,
     erro: null
   };
@@ -58,7 +59,7 @@
     busca: document.getElementById('busca-ativo'),
     filtroClasse: document.getElementById('filtro-classe'),
     contagem: document.getElementById('contagem-ativos'),
-    corpo: document.getElementById('corpo-ativos'),
+    grupos: document.getElementById('grupos-ativos'),
     tabelaVazia: document.getElementById('tabela-vazia'),
     botaoOcultar: document.getElementById('botao-ocultar'),
     rotuloOcultar: document.getElementById('rotulo-ocultar'),
@@ -179,6 +180,93 @@
     if (!partes.length) return 'ID';
     if (partes.length === 1) return partes[0].slice(0, 2).toUpperCase();
     return (partes[0][0] + partes[partes.length - 1][0]).toUpperCase();
+  }
+
+  /* ------------------------------------------------------- classes e preços */
+
+  var PRIORIDADE_CLASSES = {
+    'Ações': 1,
+    FIIs: 2,
+    ETFs: 3,
+    BDRs: 4,
+    'Renda Fixa': 5,
+    Cripto: 6,
+    Outros: 7
+  };
+
+  function prioridadeDaClasse(classe) {
+    return PRIORIDADE_CLASSES[classe] || 99;
+  }
+
+  function classeDoAtivo(ativo) {
+    return ativo.tipoAtivo || ativo.classe || 'Outros';
+  }
+
+  function quantidadeDoAtivo(ativo) {
+    return Number(ativo.quantidade || 0);
+  }
+
+  function precoAtualEfetivo(ativo) {
+    var preco = Number(ativo.precoAtual || 0);
+    if (preco > 0) return preco;
+    var quantidade = quantidadeDoAtivo(ativo);
+    return quantidade > 0 ? Number(ativo.valor || 0) / quantidade : 0;
+  }
+
+  function valorAtualDoAtivo(ativo) {
+    var valor = Number(ativo.valor || 0);
+    if (valor > 0) return valor;
+    return precoAtualEfetivo(ativo) * quantidadeDoAtivo(ativo);
+  }
+
+  /* Rentabilidade = variação do preço atual em relação ao preço médio pago.
+     Sem preço médio confiável, devolve null e a célula mostra "—". */
+  function rentabilidadeDoAtivo(ativo) {
+    var precoMedio = Number(ativo.precoMedio || 0);
+    if (!(precoMedio > 0)) return null;
+    var precoAtual = precoAtualEfetivo(ativo);
+    if (!(precoAtual > 0)) return null;
+    return ((precoAtual - precoMedio) / precoMedio) * 100;
+  }
+
+  function setaRentabilidade(rentabilidade) {
+    if (rentabilidade == null) return '';
+    return rentabilidade >= 0 ? '▲' : '▼';
+  }
+
+  function classeRentabilidade(rentabilidade) {
+    if (rentabilidade == null) return 'rentabilidade--neutra';
+    return rentabilidade >= 0 ? 'rentabilidade--alta' : 'rentabilidade--baixa';
+  }
+
+  function resumoDoGrupo(ativos) {
+    var investido = 0;
+    var atualComCusto = 0;
+    var atualTotal = 0;
+    var comCusto = 0;
+
+    ativos.forEach(function (ativo) {
+      var quantidade = quantidadeDoAtivo(ativo);
+      var precoMedio = Number(ativo.precoMedio || 0);
+      var atual = valorAtualDoAtivo(ativo);
+      atualTotal += atual;
+
+      if (precoMedio > 0 && quantidade > 0) {
+        investido += precoMedio * quantidade;
+        atualComCusto += atual;
+        comCusto++;
+      }
+    });
+
+    return {
+      investido: investido,
+      atualTotal: atualTotal,
+      variacao: atualComCusto - investido,
+      comCusto: comCusto,
+      total: ativos.length,
+      rentabilidade:
+        investido > 0 ? ((atualComCusto - investido) / investido) * 100 : null
+    };
   }
 
   /* ---------------------------------------------------------------- resumo */
@@ -347,7 +435,7 @@
     var termo = estado.busca.trim().toLowerCase();
 
     return estado.ativos.filter(function (ativo) {
-      if (estado.classe && ativo.tipoAtivo !== estado.classe) return false;
+      if (estado.classe && classeDoAtivo(ativo) !== estado.classe) return false;
       if (!termo) return true;
 
       return [
@@ -369,23 +457,13 @@
   function preencherFiltroClasses() {
     var classes = [];
     estado.ativos.forEach(function (ativo) {
-      var tipo = ativo.tipoAtivo || ativo.classe;
+      var tipo = classeDoAtivo(ativo);
       if (tipo && classes.indexOf(tipo) === -1) classes.push(tipo);
     });
 
-    var prioridade = {
-      'Renda Fixa': 1,
-      'Ações': 2,
-      'BDRs': 3,
-      'ETFs': 4,
-      'FIIs': 5,
-      'Cripto': 6,
-      'Outros': 7
-    };
     classes.sort(function (a, b) {
-      return (prioridade[a] || 99) - (prioridade[b] || 99);
+      return prioridadeDaClasse(a) - prioridadeDaClasse(b);
     });
-
     var atual = el.filtroClasse.value;
     el.filtroClasse.innerHTML =
       '<option value="">Todas as classes</option>' +
@@ -399,47 +477,141 @@
     if (el.filtroClasse.value !== atual) estado.classe = '';
   }
 
+  function agruparPorClasse(ativos) {
+    var mapa = {};
+
+    ativos.forEach(function (ativo) {
+      var chave = classeDoAtivo(ativo);
+      if (!mapa[chave]) mapa[chave] = [];
+      mapa[chave].push(ativo);
+    });
+
+    return Object.keys(mapa)
+      .map(function (chave) {
+        var itens = mapa[chave].slice().sort(function (a, b) {
+          return Number(b.valor || 0) - Number(a.valor || 0);
+        });
+        return { classe: chave, ativos: itens, resumo: resumoDoGrupo(itens) };
+      })
+      .sort(function (a, b) {
+        return prioridadeDaClasse(a.classe) - prioridadeDaClasse(b.classe);
+      });
+  }
+
+  function linhaDoAtivo(ativo) {
+    var percentual = Number(ativo.percentual || 0);
+    var quantidade = quantidadeDoAtivo(ativo);
+    var precoMedio = Number(ativo.precoMedio || 0);
+    var precoAtual = precoAtualEfetivo(ativo);
+    var rentabilidade = rentabilidadeDoAtivo(ativo);
+    var nome = String(ativo.nome || ativo.codigo || '—');
+
+    return (
+      '<tr>' +
+      '<td>' +
+      '<a class="ativo-celula__nome ativo-celula__nome--linha" href="' + escapar(linkDoAtivo(ativo)) + '" target="_blank" rel="noopener" title="' + escapar(nome) + '">' +
+      escapar(nome) +
+      '</a>' +
+      '</td>' +
+      '<td>' + escapar(ativo.instituicao || '—') + '</td>' +
+      '<td class="num">' +
+      (quantidade > 0 ? B3.formatarNumero(quantidade) : '—') +
+      '</td>' +
+      '<td class="num">' + (precoMedio > 0 ? moeda(precoMedio) : '—') + '</td>' +
+      '<td class="num">' + (precoAtual > 0 ? moeda(precoAtual) : '—') + '</td>' +
+      '<td class="num ' + classeRentabilidade(rentabilidade) + '">' +
+      (rentabilidade == null
+        ? '—'
+        : '<span class="rentabilidade__seta" aria-hidden="true">' + setaRentabilidade(rentabilidade) + '</span> ' +
+          B3.formatarPercentual(Math.abs(rentabilidade))) +
+      '</td>' +
+      '<td class="num">' + B3.formatarPercentual(percentual) + '</td>' +
+      '<td class="num"><strong>' + moeda(ativo.valor) + '</strong></td>' +
+      '</tr>'
+    );
+  }
+
+  function cabecalhoDoGrupo(grupo) {
+    var resumo = grupo.resumo;
+    var buscaAtiva = !!estado.busca.trim();
+    var aberto = buscaAtiva || !!estado.gruposAbertos[grupo.classe];
+    var investido = resumo.investido > 0 ? moeda(resumo.investido) : '—';
+    var atual = resumo.atualTotal > 0 ? moeda(resumo.atualTotal) : '—';
+    var rentabilidade = resumo.rentabilidade;
+
+    var detalheCusto =
+      resumo.comCusto === 0
+        ? 'Nenhum ativo do grupo tem preço médio informado.'
+        : resumo.comCusto < resumo.total
+          ? 'Rentabilidade calculada com ' + resumo.comCusto + ' de ' + resumo.total + ' ativos com preço médio.'
+          : 'Rentabilidade calculada sobre o preço médio pago.';
+
+    var variacao =
+      resumo.comCusto > 0
+        ? ' Resultado: ' +
+          (resumo.variacao >= 0 ? '+' : '−') +
+          moeda(Math.abs(resumo.variacao)) +
+          '.'
+        : '';
+
+    return (
+      '<details class="grupo-ativos" data-classe="' + escapar(grupo.classe) + '"' + (aberto ? ' open' : '') + '>' +
+      '<summary class="grupo-ativos__cabecalho">' +
+      '<span class="grupo-ativos__seta" aria-hidden="true">▸</span>' +
+      '<span class="grupo-ativos__titulo">' +
+      '<strong>' + escapar(grupo.classe) + '</strong>' +
+      '<span>' + grupo.ativos.length + ' ativo' + (grupo.ativos.length === 1 ? '' : 's') + '</span>' +
+      '</span>' +
+      '<span class="grupo-ativos__metricas">' +
+      '<span class="grupo-ativos__metrica">' +
+      '<span class="grupo-ativos__rotulo">Total investido</span>' +
+      '<strong>' + investido + '</strong>' +
+      '</span>' +
+      '<span class="grupo-ativos__metrica">' +
+      '<span class="grupo-ativos__rotulo">Valor atual</span>' +
+      '<strong>' + atual + '</strong>' +
+      '</span>' +
+      '<span class="grupo-ativos__metrica ' + classeRentabilidade(rentabilidade) + '" title="' + escapar(detalheCusto + variacao) + '">' +
+      '<span class="grupo-ativos__rotulo">Rentabilidade</span>' +
+      '<strong>' +
+      (rentabilidade == null
+        ? '—'
+        : '<span class="rentabilidade__seta" aria-hidden="true">' + setaRentabilidade(rentabilidade) + '</span> ' +
+          B3.formatarPercentual(Math.abs(rentabilidade))) +
+      '</strong>' +
+      '</span>' +
+      '</span>' +
+      '</summary>' +
+      '<div class="tabela-envoltorio">' +
+      '<table class="tabela tabela--grupo">' +
+      '<thead><tr>' +
+      '<th scope="col">Ativo / produto</th>' +
+      '<th scope="col">Instituição</th>' +
+      '<th scope="col" class="num">Quantidade</th>' +
+      '<th scope="col" class="num" title="Preço médio pago por cota/ação">Preço médio</th>' +
+      '<th scope="col" class="num" title="Preço atual por cota/ação">Preço atual</th>' +
+      '<th scope="col" class="num" title="Variação do preço atual em relação ao preço médio pago">Rentabilidade</th>' +
+      '<th scope="col" class="num">% da carteira</th>' +
+      '<th scope="col" class="num">Valor</th>' +
+      '</tr></thead>' +
+      '<tbody>' +
+      grupo.ativos.map(linhaDoAtivo).join('') +
+      '</tbody>' +
+      '</table>' +
+      '</div>' +
+      '</details>'
+    );
+  }
+
   function renderizarTabela() {
     var filtrados = ativosFiltrados();
     var total = filtrados.reduce(function (soma, ativo) {
       return soma + Number(ativo.valor || 0);
     }, 0);
     var totalGeral = estado.ativos.length;
+    var grupos = agruparPorClasse(filtrados);
 
-    el.corpo.innerHTML = filtrados
-      .map(function (ativo) {
-        var percentual = Number(ativo.percentual || 0);
-        var quantidade = Number(ativo.quantidade || 0);
-        var precoMedio = Number(ativo.precoMedio || 0);
-        var precoAtual = Number(ativo.precoAtual || 0);
-        var codigo = String(ativo.codigo || '');
-        var nome = String(ativo.nome || '');
-        var codigoCurto = codigo ? encurtar(codigo, 18) : '';
-
-        return (
-          '<tr>' +
-          '<td>' +
-          '<div class="ativo-celula">' +
-          '<span class="ativo-celula__codigo">' + escapar(codigoCurto || '—') + '</span>' +
-          '<a class="ativo-celula__nome" href="' + escapar(linkDoAtivo(ativo)) + '" target="_blank" rel="noopener">' +
-          escapar(encurtar(nome || codigo || '—', 42)) +
-          '</a>' +
-          '</div>' +
-          '</td>' +
-          '<td><span class="tag">' + escapar(ativo.tipoAtivo || ativo.classe || '—') + '</span></td>' +
-          '<td>' + escapar(ativo.instituicao || '—') + '</td>' +
-          '<td class="num">' +
-          (quantidade > 0 ? B3.formatarNumero(quantidade) : '—') +
-          '</td>' +
-          '<td class="num">' + (precoMedio > 0 ? moeda(precoMedio) : '—') + '</td>' +
-          '<td class="num">' + (precoAtual > 0 ? moeda(precoAtual) : '—') + '</td>' +
-          '<td class="num">' + B3.formatarPercentual(percentual) + '</td>' +
-          '<td class="num"><strong>' + moeda(ativo.valor) + '</strong></td>' +
-          '</tr>'
-        );
-      })
-      .join('');
-
+    el.grupos.innerHTML = grupos.map(cabecalhoDoGrupo).join('');
     el.tabelaVazia.hidden = filtrados.length > 0;
 
     if (filtrados.length === totalGeral) {
@@ -532,6 +704,21 @@
     renderizarTabela();
   });
 
+  /* Mantém o estado aberto/fechado de cada classe entre buscas e filtros.
+     Por padrão todos começam fechados. */
+  el.grupos.addEventListener(
+    'toggle',
+    function (evento) {
+      var detalhe = evento.target;
+      if (!detalhe || detalhe.tagName !== 'DETAILS') return;
+
+      var chave = detalhe.getAttribute('data-classe') || '';
+      if (detalhe.open) estado.gruposAbertos[chave] = true;
+      else delete estado.gruposAbertos[chave];
+    },
+    true
+  );
+
   el.botaoAtualizar.addEventListener('click', function () {
     carregar(true);
   });
@@ -570,12 +757,15 @@
         'Quantidade',
         'Preço médio (R$)',
         'Preço atual (R$)',
+        'Rentabilidade (%)',
         'Percentual da carteira (%)',
         'Valor (R$)'
       ]
     ];
 
     filtrados.forEach(function (ativo) {
+      var rentabilidade = rentabilidadeDoAtivo(ativo);
+
       linhas.push([
         ativo.nome,
         ativo.codigo,
@@ -584,6 +774,9 @@
         String(Number(ativo.quantidade || 0)).replace('.', ','),
         ativo.precoMedio ? String(ativo.precoMedio).replace('.', ',') : '',
         ativo.precoAtual ? String(ativo.precoAtual).replace('.', ',') : '',
+        rentabilidade == null
+          ? ''
+          : String(rentabilidade.toFixed(2)).replace('.', ','),
         String(Number(ativo.percentual || 0).toFixed(2)).replace('.', ','),
         String(ativo.valor).replace('.', ',')
       ]);

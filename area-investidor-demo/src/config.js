@@ -123,7 +123,7 @@ function carregarConfig(env = process.env) {
 
   return {
     raiz: RAIZ,
-    porta: Number(env.PORT) || 3000,
+    porta: Number(env.PORT) || 3555,
     modoFixture: env.B3_FIXTURES === '1',
     b2c,
     b2cClientId: (env.B3_CLIENT_ID || B2C.clientId || '').trim(),

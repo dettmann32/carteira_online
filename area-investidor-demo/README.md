@@ -23,7 +23,7 @@ O navegador **nunca** recebe o token de acesso. O fluxo acontece no servidor Exp
 7. `GET /api/carteira` e `GET /api/ativos` consultam a API real da B3 com `Authorization: Bearer <token>` e devolvem JSON já normalizado.
 8. `POST /api/logout` apaga a sessão do servidor e o cookie.
 
-A configuração do B2C é descoberta em tempo de execução e mantida em cache por 1 hora. O Cloudflare da B3 bloqueia o cliente HTTP padrão do Node, então a leitura usa o `curl` como fallback. Para pular a descoberta (ou usar outro ambiente), defina as variáveis:
+A configuração do B2C é descoberta em tempo de execução e mantida em cache por 1 hora. O Cloudflare da B3 bloqueia o cliente HTTP padrão do Node; por isso as chamadas à API da B3 usam o `curl` como transporte principal (com o `fetch` do Node como fallback, caso o `curl` não esteja instalado). O token vai pela entrada padrão do `curl`, sem aparecer em argumentos ou arquivos. Para pular a descoberta (ou usar outro ambiente), defina as variáveis:
 
 ```bash
 B3_CLIENT_ID=<client_id>          # sobrescreve o client_id descoberto
@@ -171,9 +171,11 @@ area-investidor-demo/
 - `GET /negocio-home/api/home/v1/minha-carteira/total-acumulado`
 - `GET /negocio-home/api/home/v3/minha-carteira?agrupamento=1|2|3&quantidadeItensAgrupamento=…`
 - `GET /negocio-posicao/api/extrato-posicao/v2/posicao?data=<D-1>&pagina=<n>` (posições detalhadas paginadas — quantidade, preço de fechamento e valor atualizado; fonte principal da tabela)
-- `GET /negocio-posicao/api/extrato-posicao/v1/minha-carteira/ativos?agrupamento=2&codigoProduto=…&tamanhoPagina=10000` (alternativa, usada só se o v2 falhar)
+- `GET /negocio-rentabilidade/api/v3/ativo` (custo médio pago por cota/ação, campo `custo`; fonte principal do preço médio)
+- `GET /negocio-negociacaoativos/api/extrato-negociacao-ativos/v1/negociacao-ativos/<página>?dataInicio=<10 anos antes>&dataFim=<D-1>` (histórico de compras e vendas; calcula o preço médio pela média ponderada móvel quando a rentabilidade não devolve o custo)
+- `GET /negocio-posicao/api/extrato-posicao/v1/minha-carteira/ativos?agrupamento=2&codigoProduto=…&tamanhoPagina=10000` (alternativa para a tabela e para o preço médio, usada só se as fontes principais falharem)
 
-Todos com `Authorization: Bearer <token>` e `cache-guid` aleatório.
+Todos com `Authorization: Bearer <token>` e `cache-guid` aleatório. O servidor envia essas requisições pelo `curl` (o `fetch` do Node é atrasado/bloqueado pelo Cloudflare/WAF da B3); o token vai pela entrada padrão do processo, sem aparecer em argumentos ou arquivos.
 
 ## Dados de mercado (página Estatísticas)
 
@@ -195,7 +197,7 @@ A carteira inteira (resumo + ativos) é salva em `sessionStorage` (`b3.area-inve
 - Gráficos de pizza (rosca) em **SVG puro**, sem bibliotecas: macro alocação (Renda Fixa, Ações, BDRs, ETFs, FIIs, Cripto), por ativo, por instituição, todos os FIIs, todas as ações e todos os ETFs (cada ativo pelo nome).
 - A classificação macro separa **Renda Fixa** (CDB, LCI, Tesouro etc.), **Ações**, **BDRs**, **ETFs**, **FIIs** e **Cripto** (incluindo ETFs de cripto como HASH11/QBTC11). Fundos e Previdência, quando presentes, aparecem como **Outros**. Se a API não informar setor/segmento, o código e o nome do ativo completam a classificação.
 - Interação nas fatias e na legenda, com detalhe no centro do gráfico.
-- Tabela de ativos com nome/código, classe, instituição, **quantidade de cotas/ações**, **preço médio pago por cota/ação**, **preço atual por cota/ação**, percentual da carteira e valor. Quantidade, preço atual e valor vêm do endpoint `extrato-posicao/v2/posicao`; o preço médio (custo pago na compra) é cruzado por código com o `v1/minha-carteira/ativos` e só aparece quando a B3 informa o custo (senão fica "—").
+- Tabela de ativos com nome/código, classe, instituição, **quantidade de cotas/ações**, **preço médio pago por cota/ação**, **preço atual por cota/ação**, percentual da carteira e valor. Quantidade, preço atual e valor vêm do endpoint `extrato-posicao/v2/posicao`; o preço médio (custo pago na compra) é cruzado por código com o endpoint `negocio-rentabilidade/api/v3/ativo` (o mesmo que a B3 usa no site oficial) e, quando ele não devolve o custo, calculado a partir do histórico de negociações (`extrato-negociacao-ativos`), com o `v1/minha-carteira/ativos` como última alternativa. Quando a B3 não informa o custo — ou o histórico não cobre toda a custódia — a coluna fica "—".
 - Botão **Ocultar valores** (mascarar valores monetários).
 - Busca por ativo/classe/instituição, filtro por classe e contador de resultados.
 - Exportação da tabela filtrada em CSV (separador `;`, compatível com Excel pt-BR).

@@ -827,6 +827,162 @@ button { cursor: pointer; }
   white-space: nowrap;
 }
 
+/* Grupos de ativos por classe (dropdowns) */
+.grupos-ativos {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px 20px;
+}
+
+.grupo-ativos {
+  border: 1px solid var(--borda);
+  border-radius: 12px;
+  background: #fff;
+  overflow: hidden;
+}
+
+.grupo-ativos[open] { box-shadow: 0 1px 3px rgba(15, 35, 70, 0.05); }
+
+.grupo-ativos__cabecalho {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 14px 16px;
+  cursor: pointer;
+  list-style: none;
+  background: #f8fafd;
+  flex-wrap: wrap;
+  user-select: none;
+}
+.grupo-ativos__cabecalho::-webkit-details-marker { display: none; }
+.grupo-ativos__cabecalho:hover { background: #f2f6fd; }
+.grupo-ativos__cabecalho:focus-visible {
+  outline: 2px solid var(--azul-medio);
+  outline-offset: -2px;
+}
+
+.grupo-ativos__seta {
+  color: var(--texto-suave);
+  font-size: 12px;
+  transition: transform 0.18s ease;
+}
+.grupo-ativos[open] .grupo-ativos__seta { transform: rotate(90deg); }
+
+.grupo-ativos__titulo {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 120px;
+}
+.grupo-ativos__titulo strong { font-size: 15px; }
+.grupo-ativos__titulo span { font-size: 12px; color: var(--texto-suave); }
+
+.grupo-ativos__metricas {
+  display: flex;
+  gap: 26px;
+  margin-left: auto;
+  flex-wrap: wrap;
+}
+.grupo-ativos__metrica {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.grupo-ativos__rotulo {
+  font-size: 10.5px;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--texto-suave);
+  font-weight: 700;
+}
+.grupo-ativos__metrica strong {
+  font-size: 13.5px;
+  font-variant-numeric: tabular-nums;
+}
+.grupo-ativos__metrica.rentabilidade--alta strong { color: var(--verde); }
+.grupo-ativos__metrica.rentabilidade--baixa strong { color: var(--vermelho); }
+.grupo-ativos__metrica.rentabilidade--neutra strong { color: var(--texto-suave); }
+
+.rentabilidade__seta { font-size: 10px; }
+td.rentabilidade--alta { color: var(--verde); font-weight: 700; }
+td.rentabilidade--baixa { color: var(--vermelho); font-weight: 700; }
+td.rentabilidade--neutra { color: var(--texto-suave); }
+
+.grupo-ativos .tabela-envoltorio {
+  border-top: 1px solid var(--borda);
+  overflow-x: hidden;
+}
+.tabela--grupo {
+  min-width: 0;
+  width: 100%;
+  table-layout: fixed;
+}
+.tabela--grupo th,
+.tabela--grupo td { padding: 12px 10px; }
+.tabela--grupo th:first-child,
+.tabela--grupo td:first-child { padding-left: 16px; }
+.tabela--grupo th:last-child,
+.tabela--grupo td:last-child { padding-right: 16px; }
+.tabela--grupo th {
+  white-space: normal;
+  background: #fbfcfe;
+}
+.tabela--grupo td {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.tabela--grupo th:nth-child(1) { width: 27%; }
+.tabela--grupo th:nth-child(2) { width: 14%; }
+.tabela--grupo th:nth-child(3) { width: 9%; }
+.tabela--grupo th:nth-child(4) { width: 12%; }
+.tabela--grupo th:nth-child(5) { width: 12%; }
+.tabela--grupo th:nth-child(6) { width: 11%; }
+.tabela--grupo th:nth-child(7) { width: 7%; }
+.tabela--grupo th:nth-child(8) { width: 8%; }
+.tabela--grupo tbody tr:last-child td { border-bottom: 0; }
+
+.ativo-celula__nome--linha {
+  display: block;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  vertical-align: middle;
+}
+
+@media (max-width: 900px) {
+  .tabela--grupo { font-size: 12.5px; }
+  .tabela--grupo th,
+  .tabela--grupo td { padding: 10px 7px; }
+  .tabela--grupo th:first-child,
+  .tabela--grupo td:first-child { padding-left: 12px; }
+  .tabela--grupo th:last-child,
+  .tabela--grupo td:last-child { padding-right: 12px; }
+  .tabela--grupo th:nth-child(2),
+  .tabela--grupo td:nth-child(2),
+  .tabela--grupo th:nth-child(7),
+  .tabela--grupo td:nth-child(7) { display: none; }
+}
+
+@media (max-width: 620px) {
+  .tabela--grupo { font-size: 12px; }
+  .tabela--grupo th:nth-child(4),
+  .tabela--grupo td:nth-child(4),
+  .tabela--grupo th:nth-child(5),
+  .tabela--grupo td:nth-child(5) { display: none; }
+}
+
+@media (max-width: 720px) {
+  .grupos-ativos { padding: 12px; }
+  .grupo-ativos__metricas {
+    width: 100%;
+    margin-left: 0;
+    gap: 18px;
+  }
+  .grupo-ativos__titulo { min-width: 0; }
+}
+
 .variacao-mini { font-weight: 700; font-size: 12.5px; }
 .variacao-mini--alta { color: var(--verde); }
 .variacao-mini--baixa { color: var(--vermelho); }
