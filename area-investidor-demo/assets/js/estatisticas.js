@@ -606,4 +606,24 @@
 
   carregarDestaques();
   carregarComparacao();
+
+  const LINKS_MERCADO = {
+    dolar: 'https://br.investing.com/currencies/usd-brl',
+    btc: 'https://br.investing.com/crypto/bitcoin',
+    ifix: 'https://br.investing.com/indices/bm-fbovespa-real-estate-ifix',
+    ibov: 'https://br.investing.com/indices/bovespa',
+    ivvb11: 'https://br.investing.com/indices/us-spx-500',
+    ouro: 'https://br.investing.com/commodities/gold'
+  };
+
+  document.querySelectorAll('.mercado-card').forEach(card => {
+    const valorId = card.querySelector('[id$="Valor"]')?.id;
+    if (!valorId) return;
+    const key = valorId.replace('Valor', '').toLowerCase();
+    const url = LINKS_MERCADO[key];
+    if (url) {
+      card.style.cursor = 'pointer';
+      card.addEventListener('click', () => window.open(url, '_blank', 'noopener,noreferrer'));
+    }
+  });
 })();

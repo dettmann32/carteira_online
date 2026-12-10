@@ -4,7 +4,7 @@
 
 set -euo pipefail
 
-REPO_URL="https://github.com/dettmann32/carteira_online.git"
+
 PROJECT_DIR="./carteira_online"
 PORT=3555
 URL="http://localhost:$PORT/minha-carteira/visao-geral/produto/"
@@ -35,21 +35,6 @@ detect_package_manager() {
     echo ""
 }
 
-# Instala git
-install_git() {
-    log_info "Instalando git..."
-    PM=$(detect_package_manager)
-    case $PM in
-        apt) sudo apt-get update && sudo apt-get install -y git ;;
-        dnf) sudo dnf install -y git ;;
-        yum) sudo yum install -y git ;;
-        pacman) sudo pacman -S --noconfirm git ;;
-        zypper) sudo zypper install -y git ;;
-        brew) brew install git ;;
-        *) log_error "Gerenciador de pacotes não suportado. Instale git manualmente."; exit 1 ;;
-    esac
-    log_ok "git instalado"
-}
 
 # Instala Node.js via nvm (recomendado) ou gerenciador de pacotes
 install_node() {
@@ -74,13 +59,6 @@ install_node() {
     log_ok "Node.js instalado via nvm"
 }
 
-# Verifica/instala git
-if ! command_exists git; then
-    log_warn "git não encontrado"
-    install_git
-else
-    log_ok "git encontrado: $(git --version)"
-fi
 
 # Verifica/instala Node.js
 if ! command_exists node; then
@@ -97,18 +75,15 @@ else
     fi
 fi
 
-# Pull do repositório (master)
-log_info "Atualizando repositório..."
-git pull origin master
+SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 
-# Instala dependências npm
 log_info "Instalando dependências npm..."
-npm install
+npm --prefix "$SCRIPT_DIR" install
 
-# Inicia o servidor em background
 log_info "Iniciando servidor na porta $PORT..."
-npm start &
+npm --prefix "$SCRIPT_DIR" start &
 SERVER_PID=$!
+
 
 # Aguarda servidor subir
 log_info "Aguardando servidor iniciar..."
