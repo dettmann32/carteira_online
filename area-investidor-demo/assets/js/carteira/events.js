@@ -36,7 +36,7 @@ export function bindEventos(el, estado, sessao) {
     try {
       const resultado = await carregarDados(true);
       aplicarDados(estado, resultado, true);
-      B3.toast('Dados reais da B3 atualizados.');
+      B3.toast('Dados da carteira atualizados.');
     } catch (erro) {
       tratarFalha(estado, erro);
       renderizarResumo(el, estado);

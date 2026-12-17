@@ -5,7 +5,7 @@
 import { B3 } from './b3-globals.js';
 import { lerCache } from './cache.js';
 import { renderizarTudo, renderizarIdentificacao } from './renderers.js';
-import { aplicarDados } from './api.js';
+import { aplicarDados, carregarDados, tratarFalha } from './api.js';
 import { bindEventos } from './events.js';
 import { preencherOpcoesClasses } from './domain.js';
 import { iniciais } from './utils.js';
