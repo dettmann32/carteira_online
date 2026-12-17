@@ -72,7 +72,7 @@ let sessao = B3.obterSessao();
 /* --------------------------------------------------------------- inicialização */
 
 async function inicializar() {
-  // Tenta carregar do cache primeiro (sem feedback visual)
+  // Tenta carregar do cache local primeiro (sem feedback visual)
   const cache = lerCache();
   if (cache) {
     aplicarDados(estado, cache, false);
@@ -94,6 +94,17 @@ async function inicializar() {
 
   // Bind eventos
   bindEventos(el, estado, sessao);
+
+  // Carrega dados (servidor devolve JSON em cache se < 5 min; sem forçar B3)
+  try {
+    const resultado = await carregarDados(false);
+    aplicarDados(estado, resultado, true);
+    preencherFiltroClasses();
+    renderizarTudo(el, estado, sessao);
+  } catch (erro) {
+    tratarFalha(estado, erro);
+    renderizarTudo(el, estado, sessao);
+  }
 }
 
 function preencherFiltroClasses() {
