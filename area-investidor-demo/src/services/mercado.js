@@ -1,5 +1,8 @@
 'use strict';
 
+const fs = require('node:fs');
+const path = require('node:path');
+const crypto = require('node:crypto');
 const { ErroApi, ErroRequisicao } = require('../errors');
 const { numeroPtBR } = require('../lib/numeros');
 
@@ -26,28 +29,75 @@ function criarServicoMercado({
 } = {}) {
   const cache = new Map();
 
+  function diretorioMercado() {
+    return path.join(config.diretorioDados || path.join(config.raiz, 'dados'), 'mercado');
+  }
+
+  function garantirDiretorioMercado() {
+    const dir = diretorioMercado();
+    fs.mkdirSync(dir, { recursive: true });
+    return dir;
+  }
+
+  function arquivoCache(chave) {
+    const hash = crypto.createHash('sha1').update(String(chave)).digest('hex').slice(0, 20);
+    const nome = String(chave).replace(/[^a-zA-Z0-9._-]+/g, '_').slice(0, 60);
+    return path.join(diretorioMercado(), nome + '_' + hash + '.json');
+  }
+
+  function lerArquivoCache(chave) {
+    try {
+      const caminho = arquivoCache(chave);
+      if (!fs.existsSync(caminho)) return null;
+      const dados = JSON.parse(fs.readFileSync(caminho, 'utf8'));
+      return dados && typeof dados === 'object' ? dados : null;
+    } catch {
+      return null;
+    }
+  }
+
+  function salvarArquivoCache(chave, dados) {
+    try {
+      garantirDiretorioMercado();
+      const caminho = arquivoCache(chave);
+      const temporario = caminho + '.tmp';
+      fs.writeFileSync(temporario, JSON.stringify({ atualizadoEm: new Date().toISOString(), dados }, null, 2), 'utf8');
+      fs.renameSync(temporario, caminho);
+    } catch {
+      // cache em disco é best-effort
+    }
+  }
+
   function respostaCache(chave) {
     const item = cache.get(chave);
     if (!item) return null;
-
     if (now() >= item.expiraEm) {
       cache.delete(chave);
       return null;
     }
-
     return item.dados;
   }
 
   function guardarCache(chave, dados) {
-    cache.set(chave, {
-      dados,
-      expiraEm: now() + config.ttlCacheMercadoMs
-    });
+    cache.set(chave, { dados, expiraEm: now() + config.ttlCacheMercadoMs });
+    salvarArquivoCache(chave, dados);
   }
 
-  async function buscarJsonExterno(url, chaveCache, nomeFonte) {
-    const emCache = respostaCache(chaveCache);
+  async function buscarJsonExterno(url, chaveCache, nomeFonte, opcoes = {}) {
+    const forcar = !!opcoes.forcar;
+    const emCache = !forcar ? respostaCache(chaveCache) : null;
     if (emCache) return emCache;
+
+    if (!forcar) {
+      const arquivo = lerArquivoCache(chaveCache);
+      const ts = arquivo && arquivo.atualizadoEm ? Date.parse(arquivo.atualizadoEm) : NaN;
+      const ttlConfigurado = Number(config.ttlCacheArquivoMs);
+      const ttl = Number.isFinite(ttlConfigurado) ? ttlConfigurado : 5 * 60 * 1000;
+      if (ttl > 0 && arquivo && arquivo.dados && Number.isFinite(ts) && (now() - ts) < ttl) {
+        guardarCache(chaveCache, arquivo.dados);
+        return arquivo.dados;
+      }
+    }
 
     let resposta;
     try {
@@ -59,6 +109,11 @@ function criarServicoMercado({
         signal: AbortSignal.timeout(20000)
       });
     } catch {
+      const arquivo = lerArquivoCache(chaveCache);
+      if (arquivo && arquivo.dados) {
+        guardarCache(chaveCache, arquivo.dados);
+        return arquivo.dados;
+      }
       throw new ErroApi(
         'mercado_rede',
         'Não foi possível conectar à fonte de dados (' + nomeFonte + ').'
@@ -66,6 +121,11 @@ function criarServicoMercado({
     }
 
     if (!resposta.ok) {
+      const arquivo = lerArquivoCache(chaveCache);
+      if (arquivo && arquivo.dados) {
+        guardarCache(chaveCache, arquivo.dados);
+        return arquivo.dados;
+      }
       throw new ErroApi(
         'mercado_fonte',
         nomeFonte + ' respondeu HTTP ' + resposta.status + '.'
@@ -76,6 +136,12 @@ function criarServicoMercado({
     try {
       dados = await resposta.json();
     } catch {
+      // Se falhou no parse mas existe cache em disco, usa o último dado.
+      const arquivo = lerArquivoCache(chaveCache);
+      if (arquivo && arquivo.dados) {
+        guardarCache(chaveCache, arquivo.dados);
+        return arquivo.dados;
+      }
       throw new ErroApi(
         'mercado_formato',
         'A fonte ' + nomeFonte + ' retornou dados inválidos.'
@@ -86,7 +152,7 @@ function criarServicoMercado({
     return dados;
   }
 
-  async function buscarYahoo({ ticker = '', range = '5y', interval = '1d' }) {
+  async function buscarYahoo({ ticker = '', range = '5y', interval = '1d', forcar = false }) {
     const tickerValido =
       config.tickersMercadoPermitidos[ticker] || /^[A-Z0-9]{4,12}\.SA$/.test(ticker);
 
@@ -111,10 +177,10 @@ function criarServicoMercado({
       encodeURIComponent(interval) +
       '&events=history';
 
-    return buscarJsonExterno(destino, chave, 'Yahoo Finance');
+    return buscarJsonExterno(destino, chave, 'Yahoo Finance', { forcar });
   }
 
-  async function buscarFechamentoAnoB3(indice, ano) {
+  async function buscarFechamentoAnoB3(indice, ano, opcoes = {}) {
     const payload = Buffer.from(
       JSON.stringify({
         index: indice,
@@ -130,10 +196,10 @@ function criarServicoMercado({
       'https://sistemaswebb3-listados.b3.com.br/indexStatisticsProxy/IndexCall/GetPortfolioDay/' +
       payload;
 
-    return buscarJsonExterno(destino, 'b3:indice:' + indice + ':' + ano, 'B3 (índices)');
+    return buscarJsonExterno(destino, 'b3:indice:' + indice + ':' + ano, 'B3 (índices)', opcoes);
   }
 
-  async function buscarIfix({ anos } = {}) {
+  async function buscarIfix({ anos, forcar = false } = {}) {
     let quantidadeAnos = Number(anos) || 10;
     if (!Number.isFinite(quantidadeAnos) || quantidadeAnos < 1) quantidadeAnos = 10;
     if (quantidadeAnos > config.maxIfixAnos) quantidadeAnos = config.maxIfixAnos;
@@ -144,7 +210,7 @@ function criarServicoMercado({
 
     for (let ano = anoIni; ano <= anoFim; ano++) {
       try {
-        const dados = await buscarFechamentoAnoB3('IFIX', ano);
+        const dados = await buscarFechamentoAnoB3('IFIX', ano, { forcar });
         const resultados = (dados && dados.results) || [];
 
         resultados.forEach((linha) => {
@@ -180,7 +246,7 @@ function criarServicoMercado({
     };
   }
 
-  async function buscarCdi({ dataInicial = '', dataFinal = '' } = {}) {
+  async function buscarCdi({ dataInicial = '', dataFinal = '', forcar = false } = {}) {
     if (!dataValida(dataInicial) || !dataValida(dataFinal)) {
       throw new ErroRequisicao(
         'datas_invalidas',
@@ -196,7 +262,7 @@ function criarServicoMercado({
       '&dataFinal=' +
       encodeURIComponent(dataFinal);
 
-    return buscarJsonExterno(destino, chave, 'Banco Central');
+    return buscarJsonExterno(destino, chave, 'Banco Central', { forcar });
   }
 
   function limparCacheExpirado() {

@@ -13,6 +13,16 @@ import {
   precoAtualEfetivo,
   rentabilidadeDoAtivo
 } from './utils.js';
+
+function formatarDataHora(iso) {
+  if (!iso) return '';
+  const data = new Date(iso);
+  if (isNaN(data.getTime())) return String(iso);
+  return data.toLocaleString('pt-BR', {
+    day: '2-digit', month: '2-digit', year: 'numeric',
+    hour: '2-digit', minute: '2-digit'
+  });
+}
 import {
   agrupar,
   dadosIndividuais,
@@ -75,10 +85,19 @@ export function renderizarResumo(el, estado) {
   el.notaAtivos.textContent = 'Em ' + classes.length + ' classe' + (classes.length === 1 ? '' : 's') + ' de investimento';
 
   el.chipData.textContent = data;
-  el.linhaAtualizacao.textContent = quantidadeAtivos + ' ativos distribuídos em ' + classes.length + ' classes.';
+  let atualizacaoTexto = quantidadeAtivos + ' ativos distribuídos em ' + classes.length + ' classes.';
+  if (estado.atualizadoEm) {
+    atualizacaoTexto += ' Atualizado em ' + formatarDataHora(estado.atualizadoEm) + '.';
+  }
+  if (estado.desatualizado) {
+    atualizacaoTexto += ' (mostrando último dado salvo; não foi possível atualizar agora)';
+  }
+  el.linhaAtualizacao.textContent = atualizacaoTexto;
 
   if (estado.erro) {
     el.chipOrigem.textContent = 'Falha ao consultar a B3';
+  } else if (estado.desatualizado) {
+    el.chipOrigem.textContent = 'Dados salvos (offline)';
   } else {
     el.chipOrigem.textContent = 'Dados reais da B3';
   }

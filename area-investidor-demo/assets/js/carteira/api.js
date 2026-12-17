@@ -10,13 +10,15 @@ export async function carregarDados(forcarAtualizacao = false) {
     const cache = lerCache();
     if (cache) return cache;
   }
-  return B3.carregarDados();
+  return B3.carregarDados({ forcar: !!forcarAtualizacao });
 }
 
 export function aplicarDados(estado, resultado, salvarNoCache = true) {
   estado.carteira = resultado.carteira || {};
   estado.ativos = (resultado.ativos && resultado.ativos.ativos) || [];
   estado.origem = resultado.origem;
+  estado.atualizadoEm = (resultado.carteira && resultado.carteira.atualizadoEm) || null;
+  estado.desatualizado = !!(resultado.carteira && resultado.carteira.desatualizado);
   estado.erro = null;
   estado.carregando = false;
 
@@ -27,7 +29,7 @@ export function aplicarDados(estado, resultado, salvarNoCache = true) {
   B3.salvarCarteira({
     carteira: estado.carteira,
     ativos: estado.ativos,
-    atualizadoEm: new Date().toISOString()
+    atualizadoEm: estado.atualizadoEm || new Date().toISOString()
   });
 }
 

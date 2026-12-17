@@ -139,6 +139,8 @@ function carregarConfig(env = process.env) {
     cookieSessao: 'b3i_sessao',
     ttlSessaoMs: 8 * 60 * 60 * 1000,
     ttlCacheMs: 30 * 1000,
+    ttlCacheArquivoMs: 5 * 60 * 1000,
+    diretorioDados: path.join(RAIZ, 'dados'),
     limiteCorpo: '16kb',
     limiteTentativas: 8,
     janelaTentativasMs: 10 * 60 * 1000,

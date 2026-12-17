@@ -206,6 +206,61 @@ function dataReferenciaPosicaoV2(agora = new Date()) {
 function criarServicoCarteira({ config, cliente }) {
   const clienteB3 = cliente || criarClienteB3({ config });
 
+  function diretorioDados() {
+    return config.diretorioDados || path.join(config.raiz, 'dados');
+  }
+
+  function garantirDiretorioDados() {
+    const dir = diretorioDados();
+    fs.mkdirSync(dir, { recursive: true });
+    return dir;
+  }
+
+  function arquivoCarteira(sessao) {
+    const cpf = String(
+      (sessao && sessao.investidor && (sessao.investidor.cpf || sessao.investidor.documento)) ||
+        'padrao'
+    ).replace(/\D+/g, '') || 'padrao';
+    return path.join(diretorioDados(), `carteira_${cpf}.json`);
+  }
+
+  function lerArquivoCarteira(caminho) {
+    try {
+      if (!fs.existsSync(caminho)) return null;
+      const bruto = fs.readFileSync(caminho, 'utf8');
+      const dados = JSON.parse(bruto);
+      if (!dados || typeof dados !== 'object') return null;
+      return dados;
+    } catch {
+      return null;
+    }
+  }
+
+  function salvarArquivoCarteira(caminho, dados) {
+    try {
+      garantirDiretorioDados();
+      const temporario = caminho + '.tmp';
+      fs.writeFileSync(temporario, JSON.stringify(dados, null, 2), 'utf8');
+      fs.renameSync(temporario, caminho);
+    } catch (erro) {
+      // Falha ao persistir cache não deve impedir a resposta da API.
+      console.warn('[carteira] não foi possível salvar JSON:', erro.message);
+    }
+  }
+
+  function idadeCacheMs(dados) {
+    const atualizadoEm = dados && (dados.atualizadoEm || (dados.carteira && dados.carteira.atualizadoEm));
+    const ts = atualizadoEm ? Date.parse(atualizadoEm) : NaN;
+    if (!Number.isFinite(ts)) return Infinity;
+    return Date.now() - ts;
+  }
+
+  function cacheArquivoValido(dados) {
+    if (!dados || !dados.carteira || !dados.ativos) return false;
+    const ttl = Number(config.ttlCacheArquivoMs) || 5 * 60 * 1000;
+    return idadeCacheMs(dados) < ttl;
+  }
+
   async function carregarAtivosDetalhados(produtos, token) {
     const selecionados = produtos.slice(0, 60);
 
@@ -739,10 +794,11 @@ function criarServicoCarteira({ config, cliente }) {
       dataAtualizacao,
       total: valorTotal,
       origem: 'b3',
-      ativos: ativosDetalhados
+      ativos: ativosDetalhados,
+      atualizadoEm: carteira.atualizadoEm
     };
 
-    return { carteira, ativos };
+    return { carteira, ativos, atualizadoEm: carteira.atualizadoEm };
   }
 
   function lerFixture(nome) {
@@ -757,9 +813,24 @@ function criarServicoCarteira({ config, cliente }) {
     return { carteira, ativos };
   }
 
-  async function obterDados(sessao) {
-    if (sessao.cache && sessao.cache.expiraEm > Date.now()) {
+  async function obterDados(sessao, opcoes = {}) {
+    const forcar = !!(opcoes && opcoes.forcar);
+    const caminho = arquivoCarteira(sessao);
+    const arquivo = lerArquivoCarteira(caminho);
+
+    // Cache em memória da sessão (rápido, mesmo processo).
+    if (!forcar && sessao.cache && sessao.cache.expiraEm > Date.now()) {
       return sessao.cache.dados;
+    }
+
+    // Cache em arquivo JSON (persiste entre reloads/reinícios do servidor).
+    // Se for recente (< 5 min), devolve imediatamente sem consultar a B3.
+    if (!forcar && cacheArquivoValido(arquivo)) {
+      sessao.cache = {
+        dados: arquivo,
+        expiraEm: Date.now() + config.ttlCacheMs
+      };
+      return arquivo;
     }
 
     // Evita duas buscas completas quando /api/carteira e /api/ativos chegam
@@ -767,16 +838,39 @@ function criarServicoCarteira({ config, cliente }) {
     if (sessao.pendente) return sessao.pendente;
 
     sessao.pendente = (async () => {
-      const dados = config.modoFixture
-        ? montarDadosFixture()
-        : await montarDadosReais(sessao);
+      try {
+        const dados = config.modoFixture
+          ? montarDadosFixture()
+          : await montarDadosReais(sessao);
 
-      sessao.cache = {
-        dados,
-        expiraEm: Date.now() + config.ttlCacheMs
-      };
+        // Marca de atualização e persiste no JSON para a próxima carga.
+        if (!dados.atualizadoEm) dados.atualizadoEm = new Date().toISOString();
+        salvarArquivoCarteira(caminho, dados);
 
-      return dados;
+        sessao.cache = {
+          dados,
+          expiraEm: Date.now() + config.ttlCacheMs
+        };
+
+        return dados;
+      } catch (erro) {
+        // Se a B3 falhar mas existir JSON salvo, devolve o último dado conhecido
+        // em vez de quebrar a tela (útil quando sessão/serviço oscila).
+        if (arquivo && arquivo.carteira && arquivo.ativos) {
+          const dadosAntigos = {
+            ...arquivo,
+            origem: (arquivo.origem || 'b3') + '-cache',
+            desatualizado: true,
+            erroAtualizacao: erro && erro.message ? erro.message : String(erro)
+          };
+          sessao.cache = {
+            dados: dadosAntigos,
+            expiraEm: Date.now() + config.ttlCacheMs
+          };
+          return dadosAntigos;
+        }
+        throw erro;
+      }
     })();
 
     try {

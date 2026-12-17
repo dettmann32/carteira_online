@@ -428,13 +428,16 @@
 
   /**
    * Busca os dados reais da carteira no servidor local, que por sua vez
-   * consulta a API da B3 com o token obtido no login. Não existe fallback
-   * com dados fictícios: sem sessão válida, a promessa é rejeitada.
+   * consulta a API da B3 com o token obtido no login. O servidor usa um
+   * JSON em disco como cache (banco local): se tiver sido atualizado há
+   * menos de 5 minutos, devolve o JSON sem consultar a B3.
+   * Passe { forcar: true } para ignorar o cache e atualizar.
    */
-  function carregarDados() {
+  function carregarDados(opcoes) {
+    var sufixo = opcoes && opcoes.forcar ? '?forcar=1' : '';
     return Promise.all([
-      requisitarJson('../../../api/carteira'),
-      requisitarJson('../../../api/ativos')
+      requisitarJson('../../../api/carteira' + sufixo),
+      requisitarJson('../../../api/ativos' + sufixo)
     ]).then(function (resultados) {
       return {
         carteira: resultados[0],

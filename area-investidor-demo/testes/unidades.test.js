@@ -35,7 +35,13 @@ const {
 const { criarServicoAutenticacao } = require('../src/services/b2c');
 const { criarApp } = require('../src/app');
 
-const configTeste = () => carregarConfig({ B3_FIXTURES: '0' });
+const configTeste = () => {
+  const config = carregarConfig({ B3_FIXTURES: '0' });
+  // Evita que testes leiam/escrevam o cache JSON real em disco.
+  config.ttlCacheArquivoMs = 0;
+  config.diretorioDados = require('node:os').tmpdir() + '/b3-test-' + process.pid;
+  return config;
+};
 
 async function comServidor(app, funcao) {
   const servidor = app.listen(0, '127.0.0.1');

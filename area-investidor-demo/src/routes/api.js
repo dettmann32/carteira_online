@@ -204,7 +204,8 @@ function criarRotasApi({
     }
 
     try {
-      const dados = await carteira.obterDados(sessao);
+      const forcar = requisicao.query && (requisicao.query.forcar === '1' || requisicao.query.forcar === 'true');
+      const dados = await carteira.obterDados(sessao, { forcar });
       enviarJson(resposta, 200, tipo === 'ativos' ? dados.ativos : dados.carteira);
     } catch (erro) {
       if (!(erro instanceof ErroApi)) throw erro;
@@ -373,10 +374,12 @@ function criarRotasApi({
     '/mercado/yahoo',
     asyncHandler(async (requisicao, resposta) => {
       try {
+        const forcar = requisicao.query && (requisicao.query.forcar === '1' || requisicao.query.forcar === 'true');
         const dados = await mercado.buscarYahoo({
           ticker: requisicao.query.ticker || '',
           range: requisicao.query.range || '5y',
-          interval: requisicao.query.interval || '1d'
+          interval: requisicao.query.interval || '1d',
+          forcar
         });
         enviarJson(resposta, 200, dados);
       } catch (erro) {
@@ -392,9 +395,11 @@ function criarRotasApi({
     '/mercado/cdi',
     asyncHandler(async (requisicao, resposta) => {
       try {
+        const forcar = requisicao.query && (requisicao.query.forcar === '1' || requisicao.query.forcar === 'true');
         const dados = await mercado.buscarCdi({
           dataInicial: requisicao.query.dataInicial || '',
-          dataFinal: requisicao.query.dataFinal || ''
+          dataFinal: requisicao.query.dataFinal || '',
+          forcar
         });
         enviarJson(resposta, 200, dados);
       } catch (erro) {
@@ -410,7 +415,8 @@ function criarRotasApi({
     '/mercado/ifix',
     asyncHandler(async (requisicao, resposta) => {
       try {
-        const dados = await mercado.buscarIfix({ anos: requisicao.query.anos });
+        const forcar = requisicao.query && (requisicao.query.forcar === '1' || requisicao.query.forcar === 'true');
+        const dados = await mercado.buscarIfix({ anos: requisicao.query.anos, forcar });
         enviarJson(resposta, 200, dados);
       } catch (erro) {
         responderErroMercado(resposta, erro);

@@ -120,6 +120,8 @@
     aviso.innerHTML = `<span>${erro ? '⚠' : 'ⓘ'}</span><span>${mensagem}</span>`;
   }
 
+  let forcarAtualizacao = false;
+
   async function respostaJson(url, descricao) {
     const response = await fetch(url);
     const json = await response.json().catch(() => ({}));
@@ -131,6 +133,7 @@
 
   async function yahooChart(ticker, range = '5y', interval = '1d') {
     const params = new URLSearchParams({ ticker, range, interval });
+    if (forcarAtualizacao) params.set('forcar', '1');
     const json = await respostaJson(`/api/mercado/yahoo?${params}`, `Yahoo Finance (${ticker})`);
     const result = json.chart && json.chart.result && json.chart.result[0];
     if (!result) throw new Error(`Sem série histórica para ${ticker}`);
@@ -147,6 +150,7 @@
     const inicioBR = inicio.split('-').reverse().join('/');
     const fimBR = fim.split('-').reverse().join('/');
     const params = new URLSearchParams({ dataInicial: inicioBR, dataFinal: fimBR });
+    if (forcarAtualizacao) params.set('forcar', '1');
     const dados = await respostaJson(`/api/mercado/cdi?${params}`, 'Banco Central (CDI)');
     return dados.map(item => ({
       date: item.data.split('/').reverse().join('-'),
@@ -156,6 +160,7 @@
 
   async function ifixChart(anos = 10) {
     const params = new URLSearchParams({ anos: String(anos) });
+    if (forcarAtualizacao) params.set('forcar', '1');
     const json = await respostaJson(`/api/mercado/ifix?${params}`, 'B3 (IFIX)');
     const serie = Array.isArray(json.serie) ? json.serie : [];
     return serie.map(p => ({
@@ -311,11 +316,14 @@
         <span>${ds.label}</span>
       </label>`;
     }).join('');
+
+    let mudouVisibilidade = false;
     $('legendaAtivos').querySelectorAll('input').forEach(input => {
       const rotulo = input.dataset.ativo;
       const indiceInicial = chartPrincipal.data.datasets.findIndex(ds => ds.label === rotulo);
       if (indiceInicial >= 0 && !input.checked) {
         chartPrincipal.setDatasetVisibility(indiceInicial, false);
+        mudouVisibilidade = true;
       }
       input.addEventListener('change', () => {
         const index = chartPrincipal.data.datasets.findIndex(ds => ds.label === input.dataset.ativo);
@@ -326,6 +334,10 @@
         salvarVisibilidade(atual);
       });
     });
+
+    // Aplica de fato as visibilidades salvas no gráfico (sem isso, só
+    // surtia efeito depois de clicar em alguma caixa).
+    if (mudouVisibilidade) chartPrincipal.update();
   }
 
   function renderizarTabela(resultados, valorInicial) {
@@ -344,7 +356,9 @@
     $('resultadoPeriodo').textContent = `${resultados.length} ativos com dados disponíveis`;
   }
 
-  async function carregarComparacao() {
+  async function carregarComparacao(opcoes = {}) {
+    const forcar = !!opcoes.forcar;
+    forcarAtualizacao = forcar;
     const valorInicial = Number($('valorInicial').value);
     if (!Number.isFinite(valorInicial) || valorInicial <= 0) {
       mostrarAviso('Informe um valor inicial maior que zero.', true); return;
@@ -353,7 +367,7 @@
     const fim = dataISO(hoje);
     const periodo = $('periodo').value;
     $('resumoPeriodo').textContent = `Desde ${new Date(`${inicio}T12:00:00`).toLocaleDateString('pt-BR')}`;
-    mostrarAviso('Atualizando as séries históricas…');
+    mostrarAviso(forcar ? 'Atualizando as séries históricas…' : 'Carregando séries históricas (usando cache quando disponível)…');
     $('atualizarGrafico').disabled = true;
 
     try {
@@ -494,7 +508,9 @@
     el.classList.toggle('baixa', variacao < 0);
   }
 
-  async function carregarDestaques() {
+  async function carregarDestaques(opcoes = {}) {
+    const forcarAntes = forcarAtualizacao;
+    if (opcoes.forcar) forcarAtualizacao = true;
     try {
       const [dolarR, btcR, ifixR, ibovR, ivvb11R, ouroR] = await Promise.allSettled([
         yahooChart('USDBRL=X', '5mo', '1d'),
@@ -571,6 +587,8 @@
       $('ibovVariacao').textContent = 'Cotação indisponível';
       $('ivvb11Variacao').textContent = 'Cotação indisponível';
       $('ouroVariacao').textContent = 'Cotação indisponível';
+    } finally {
+      if (opcoes.forcar) forcarAtualizacao = forcarAntes;
     }
   }
 
@@ -585,7 +603,10 @@
     }
     salvarControles();
   });
-  $('atualizarGrafico').addEventListener('click', carregarComparacao);
+  $('atualizarGrafico').addEventListener('click', () => {
+    carregarDestaques({ forcar: true });
+    carregarComparacao({ forcar: true });
+  });
 
   aplicarControles(lerControles());
   ['serieCarteira', 'serieAcoes', 'serieFiis'].forEach(id => {
